@@ -10,6 +10,7 @@ Documentación de uso y configuración del repositorio [`enerBydev/nixos-dendrit
 - [Secretos con sops-nix](secrets.md)
 - [CI/CD, ramas y releases](ci-cd.md)
 - [Bootstrap, operación y runbooks](operations.md)
+- [Almacenamiento Btrfs, swap y hibernación](storage-hibernation.md)
 - [Validación y evidencias](validation.md)
 
 ## Inicio rápido
@@ -37,7 +38,8 @@ sudo nixos-rebuild build --flake .#enerbydev
 
 ## Estado
 
-- NixOS 26.11, `flake-parts`, `import-tree`, Home Manager embebido, `treefmt-nix`, `sops-nix`.
-- Cinco hosts: `enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice`.
+- NixOS 26.11, `flake-parts`, `import-tree`, Home Manager embebido, `treefmt-nix`, `sops-nix`, `nix-flatpak`.
+- Cinco hosts: `enerbypc` (incluye GeForceNOW Flatpak), `enerbydev` (incluye `gh`, `worktrunk` y Btrfs+hibernación), `enerbywork`, `enerbyserver`, `enerbyservice`.
+- Almacenamiento previsto: Btrfs + swap + hibernación en los puestos y servidor interno; VPS edge con ext4 sin hibernación por defecto (ver [storage-hibernation.md](storage-hibernation.md)).
 - Un usuario interactivo: `enerby`.
 - CI local reproducible en `scripts/ci/check.sh`; workflows en `.github/workflows/`.

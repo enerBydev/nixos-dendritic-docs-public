@@ -20,10 +20,41 @@ users.${userName}.imports = with home; [ user-base zsh cli-core ai-agents ];
 | carapace | `programs.carapace.enable` | 1.8.2 | `enableZshIntegration` | MIT |
 | direnv + nix-direnv | `programs.direnv { enable = true; nix-direnv.enable = true; }` | 2.38.2 / 3.2.0 | `enableZshIntegration` | MIT |
 | opencode | `home.packages = [ pkgs.opencode ]` | 2.3.0 | CLI | MIT |
-| claude-code | `home.packages = [ pkgs.claude-code ]` | 2.1.331 | CLI | **unfree** |
-| git | `programs.git.enable` | 2.56.1 | — | GPL-2.0 |
+| claude-code | `programs.claude-code.enable` (paquete `pkgs.claude-code`) | 2.1.331 | CLI | **unfree** |
+| git | `programs.git.enable` + `settings` (`user.name = "Rene Mendoza"`, `user.email = "admin@enerby.dev"`, `init.defaultBranch = "main"`) | 2.56.1 | — | GPL-2.0 |
 
-> `claude-code` es unfree; por eso `nixpkgs.config.allowUnfree = true` está en `base.nix` (afecta a todos los hosts). Las herramientas CLI/IA no son GUI y sí se instalan en `enerbyserver` y `enerbyservice`.
+> `claude-code` es unfree; por eso `nixpkgs.config.allowUnfree = true` está en `base.nix` (afecta a todos los hosts). Las herramientas CLI/IA no son GUI y sí se instalan en `enerbyserver` y `enerbyservice`. `programs.claude-code.enable` permite que la integración de worktrunk en `enerbydev` declare hooks y skills en `~/.claude/settings.json`.
+
+## Git, GitHub y worktrunk (específicos de `enerbydev`)
+
+`modules/aspects/home/dev-cli.nix` añade a `enerbydev`:
+
+| Herramienta | Implementación HM | Versión nixpkgs 26.11 | Configuración |
+|---|---|---|---|
+| GitHub CLI (`gh`) | `programs.gh.enable = true` | 2.108.0 | `git_protocol = "ssh"`, credential helper de Git para `github.com`/`gist.github.com`; la autenticación se hace una vez con `gh auth login` y queda fuera del repo |
+| worktrunk (`wt`) | `programs.worktrunk.enable = true`, `enableZshIntegration = true` | 0.83.0 | `~/.config/worktrunk/config.toml` con `skip-shell-integration-prompt = true`; integración Claude Code (`claudeCodeIntegration.enable = true`): hooks `WorktreeCreate`/`WorktreeRemove`, seguimiento de actividad 🤖/💬, statusline y skill `/wt-switch-create`; `configurationSkill` desactivada porque HM gestiona `config.toml` |
+
+- `git` se configura de forma reproducible en `user-base.nix` para los cinco hosts (`~/.config/git/config`); el repositorio `/etc/nixos` conserva además su configuración local en `.git/config` (`user.name`, `user.email`, `commit.gpgsign=false` y remotos/submódulos locales), que tiene prioridad para ese repo.
+- `wt` requiere `git` y funciona con worktrees; para GitHub usa `gh` (autenticado aparte). El plugin de OpenCode de worktrunk es opcional y se instala con `wt config plugins opencode install` (no lo gestiona Home Manager en esta versión).
+- No se instala `worktrunk` en `enerbypc`, `enerbywork`, `enerbyserver` ni `enerbyservice`: el perfil de desarrollo con `git`/`gh`/`github` es `enerbydev`.
+
+## GeForceNOW en `enerbypc`
+
+NVIDIA distribuye el cliente oficial de GeForce NOW para Linux como Flatpak desde su propio repositorio; **no hay paquete nixpkgs** del cliente nativo. El aspecto `gaming-geforcenow.nix` importa `inputs.nix-flatpak.nixosModules.nix-flatpak` y declara:
+
+```nix
+services.flatpak = {
+  enable = true;
+  remotes = [
+    { name = "flathub"; location = "https://dl.flathub.org/repo/flathub.flatpakrepo"; }
+    { name = "GeForceNOW"; location = "https://international.download.nvidia.com/GFNLinux/flatpak/geforcenow.flatpakrepo"; }
+  ];
+  packages = [ { appId = "com.nvidia.geforcenow"; origin = "GeForceNOW"; } ];
+  update.auto = { enable = true; onCalendar = "weekly"; };
+};
+```
+
+El servicio `flatpak-managed-install` instala remotos y apps en activación; `flatpak-managed-install-timer` actualiza semanalmente. La app se lanza con `flatpak run com.nvidia.geforcenow` o desde COSMIC.
 
 ## Herramientas GUI (sólo hosts COSMIC)
 

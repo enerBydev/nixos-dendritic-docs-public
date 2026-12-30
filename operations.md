@@ -11,6 +11,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 ```
 
 - Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev` de la VM actual, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
+- Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen **Btrfs + swap LUKS + hibernación** (`boot.resumeDevice`); ajustar los mapper reales (`/dev/mapper/luks-...`) y conservar `boot.resumeDevice`. Ver [storage-hibernation.md](storage-hibernation.md). La plantilla de `enerbyservice` usa ext4 sin hibernación por defecto.
 - El repo incluye por defecto una clave pública SSH (`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRwndEdRRcV8IFhMGGFaU/mbRH2QHTdgdZKqdJY9yFO enerby@nixos-dendritic`); la privada está en `~/.ssh/id_ed25519` de la máquina de administración (fuera del repo). Sustituirla por la clave propia al clonar. `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
 
 ## 2. Red y Tailscale
@@ -116,3 +117,63 @@ sudo nixos-rebuild switch --rollback
 
 - No ejecutar `switch` sin build previo en hosts remotos; usar `--target-host`/`--build-host` o el runner de CI.
 - `hardware-configuration.nix` real no se publica; tras `nixos-generate-config`, revisar que no se añadan claves o tokens.
+
+## 7. `enerbypc`: GeForceNOW (Flatpak)
+
+- El aspecto `gaming-geforcenow` habilita Flatpak declarativo con `nix-flatpak`, añade los remotos `flathub` y `GeForceNOW` (repositorio oficial de NVIDIA: `https://international.download.nvidia.com/GFNLinux/flatpak/geforcenow.flatpakrepo`) y declara la app `com.nvidia.geforcenow`.
+- Al hacer `switch`, `flatpak-managed-install.service` instala remotos y app; un timer semanal actualiza Flatpak (`update.auto.enable = true`).
+- Uso:
+
+```bash
+flatpak list --app
+flatpak run com.nvidia.geforcenow
+flatpak remotes --show-details
+```
+
+- Iniciar sesión con la cuenta NVIDIA dentro de la app. GeForceNOW no está en nixpkgs; el Flatpak oficial es la vía soportada por NVIDIA. No se habilita `uninstallUnmanaged`, así que las apps Flatpak instaladas manualmente se conservan (las no gestionadas no se tocan).
+- Requiere COSMIC/Wayland con XWayland y aceleración gráfica; el cliente es unfree pero se distribuye fuera del store de Nix, por lo que `allowUnfree` no aplica a esta app.
+
+## 8. `enerbydev`: git, GitHub y worktrunk (`wt`)
+
+- **Git**: Home Manager escribe `~/.config/git/config` con `user.name = "Rene Mendoza"`, `user.email = "admin@enerby.dev"`, `init.defaultBranch = "main"`. El repo `/etc/nixos` conserva además configuración local en `.git/config` (tiene prioridad sobre la global). Comprobar:
+
+```bash
+git config --list --show-origin
+git var GIT_AUTHOR_IDENT
+git -C /etc/nixos config --local --list
+```
+
+- **GitHub CLI**: `programs.gh.enable = true` con `git_protocol = "ssh"` y credential helper de Git. La autenticación no se guarda en el repo:
+
+```bash
+gh auth login        # una vez por host/usuario
+gh auth status
+```
+
+- **worktrunk (`wt`)**: `programs.worktrunk.enable = true` (paquete 0.83.0), integración zsh (`enableZshIntegration = true`) y Claude Code (`claudeCodeIntegration.enable = true`: hooks de worktree, actividad, statusline y skill `/wt-switch-create`). `skip-shell-integration-prompt = true` evita que `wt` intente modificar `~/.zshrc` por su cuenta. Configuración generada en `~/.config/worktrunk/config.toml`.
+- Uso típico:
+
+```bash
+wt --help
+wt list
+wt switch --create feature/mi-cambio
+wt config shell status
+```
+
+- Para OpenCode, el plugin opcional se instala con `wt config plugins opencode install` (no está gestionado por Home Manager). `gh` y `wt` solo se instalan en `enerbydev`; en los demás hosts no aplican al perfil.
+
+## 9. Almacenamiento Btrfs, swap e hibernación
+
+Ver la guía detallada en [storage-hibernation.md](storage-hibernation.md). Resumen operativo:
+
+```bash
+swapon --show
+cat /proc/cmdline | tr ' ' '\n' | grep -E '^resume'
+sudo systemctl hibernate
+```
+
+- `boot.resumeDevice` se define en `modules/_hardware/<host>.nix`; el aspecto `power-hibernation` falla en evaluación si falta.
+- Swap en partición LUKS: `boot.resumeDevice = "/dev/mapper/luks-<swap>"` (igual que `/etc/fstab`).
+- Swapfile Btrfs: `swapDevices = [ { device = "/swap/swapfile"; size = 16384; } ];`, `boot.resumeDevice = "/dev/mapper/luks-<root>"`, y `boot.kernelParams = [ "resume_offset=<n>" ]` con `n = btrfs inspect-internal map-swapfile -r /swap/swapfile`.
+- `services.btrfs.autoScrub` ejecuta scrub mensual; `btrfs filesystem usage /` y `btrfs subvolume list /` para inspección.
+- No usar `randomEncryption` en la swap destinada a hibernación.

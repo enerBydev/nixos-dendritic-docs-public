@@ -5,17 +5,20 @@ Resultados de la validación local/CI de la configuración (2026-12-30 UTC):
 | Comprobación | Resultado |
 |---|---|
 | `nix flake check --no-build` | **all checks passed!** |
-| `nix fmt -- --ci` | 53 archivos Nix, 0 cambios |
+| `nix fmt -- --ci` | 59 archivos procesados, 0 cambios |
 | Evaluación de `enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice` | `drvPath` válido en los 5 |
 | `./scripts/ci/check.sh` en `nix develop` | **VALIDACIÓN LOCAL COMPLETA: OK** (treefmt, flake check, 5 hosts, gitleaks, actionlint, yamllint, shellcheck) |
-| `gitleaks` | 4 commits escaneados, sin fugas |
+| `gitleaks` | commits escaneados, sin fugas |
 | Política de ramas y títulos | 10/10 casos de topología PASS + títulos convencionales |
-| Build completo `enerbywork` | OK (`/nix/store/mff0g39mafv28q3gbmbx5nmyima1ngvq-nixos-system-enerbywork...`) |
-| Build completo `enerbyserver` | OK (`/nix/store/ip5im09cwdh4sc8vkrjjw4wyd6x421wj-nixos-system-enerbyserver...`) |
-| Build completo `enerbyservice` | OK (`/nix/store/kvr3620hy7b8vaxpd2xw6zs6gxqldidh-nixos-system-enerbyservice...`) |
+| GeForceNOW en `enerbypc` | `services.flatpak.enable = true`, remotos `flathub` + `GeForceNOW`, app `com.nvidia.geforcenow` (origen `GeForceNOW`), timer semanal; `nix-flatpak` lockeado (`0265678`) |
+| worktrunk / `gh` / git en `enerbydev` | `programs.worktrunk.enable = true` (zsh + Claude Code: hooks, statusline, skill `wt-switch-create`), `programs.gh.enable = true`, `programs.claude-code.enable = true`; `worktrunk-0.83.0` construido y `wt --version` = `wt 0.83.0`; git HM con identidad declarada |
+| Btrfs + swap + hibernación | `enerbydev` real: `boot.resumeDevice = /dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1`, kernelParam `resume=...`, swap LUKS 8.4 GiB, `btrfs-scrub@` activo; plantillas Btrfs+swap+resume en pc/dev/work/server; `enerbyservice` ext4 sin hibernación |
+| Build completo `enerbywork` | OK (`/nix/store/awgsbq549abr8m3rgkgd6a4dsvlpp9q5-nixos-system-enerbywork...`) |
+| Build completo `enerbyserver` | OK (`/nix/store/9pz6va20f58plyimcfyiq6150h9wa67d-nixos-system-enerbyserver...`) |
+| Build completo `enerbyservice` | OK (`/nix/store/y7jp4l41gx2mzy8zq1p51xciyp6dhrda-nixos-system-enerbyservice...`) |
 | `scripts/use-local-hardware.sh` | Probado en clon limpio: hardware real local activo con `git status` limpio y plantilla pública intacta en git |
 | Clon público sin submódulos | `nix flake check --no-build` OK y eval de 5 hosts OK |
 
-No se construyó el cierre completo de `enerbypc` (4.3 GiB descarga / 16.9 GiB descomprimido) ni `enerbydev` (6.0 GiB / 20.3 GiB) por tamaño; ambos evalúan correctamente. No se hizo `switch` en vivo: la máquina actual permanece en la generación anterior.
+No se construyó el cierre completo de `enerbypc` (dry-run actual: 2.7 GiB descarga / 10.9 GiB descomprimido) ni `enerbydev` (6.0 GiB / 20.3 GiB) por tamaño; ambos evalúan correctamente. No se hizo `switch` en vivo: la máquina actual permanece en la generación 5; `systemctl hibernate` y `flatpak run com.nvidia.geforcenow` quedan por probar tras el switch.
 
 Evidencia cruda y decisiones completas: repositorio privado `docs/internal` (`validation/`, `decisions/classify/`).

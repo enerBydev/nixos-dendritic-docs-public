@@ -54,13 +54,18 @@ flowchart TD
 | `modules/aspects/openssh.nix` | SSH sólo por llave, root no, `AllowUsers = enerby`, `openFirewall = false` |
 | `modules/aspects/user-enerby.nix` | Usuario enerby (UID 1000), zsh, Home Manager y aspectos HM comunes |
 | `modules/aspects/home/*.nix` | Aspectos Home Manager: `user-base`, `zsh`, `cli-core`, `ai-agents`, `gui-apps`, etc. |
-| `modules/aspects/gaming-*.nix`, `multimedia-*.nix` | Ocio/gaming/multimedia para `enerbypc` |
+| `modules/aspects/gaming-*.nix`, `multimedia-*.nix` | Ocio/gaming/multimedia para `enerbypc`; `gaming-geforcenow.nix` usa `nix-flatpak` (app oficial `com.nvidia.geforcenow`) |
+| `modules/aspects/filesystem-btrfs.nix` | Btrfs: `services.btrfs.autoScrub` mensual (instala `btrfs-progs`) |
+| `modules/aspects/power-hibernation.nix` | Exige `boot.resumeDevice` en el hardware y documenta la hibernación (swap LUKS o swapfile Btrfs + `resume_offset`) |
 | `modules/aspects/dev-*.nix` | Toolchains y servicios de desarrollo para `enerbydev` |
+| `modules/aspects/home/dev-cli.nix` | CLI de desarrollo, `gh` y `worktrunk` (`wt`) con integración Claude Code |
+| `modules/aspects/home/ai-agents.nix` | `opencode` y `programs.claude-code` (base para la integración de worktrunk) |
 | `modules/aspects/work-*.nix`, `hardening-*.nix` | Productividad, navegador, secretos y hardening de `enerbywork` |
 | `modules/aspects/server-*.nix`, `secrets-sops.nix` | Monitoreo, NAS, caché, CI y secretos de `enerbyserver` |
 | `modules/aspects/edge-*.nix`, `hardening-edge.nix` | Dokploy, Traefik y hardening del VPS |
 
 ## Excepciones deliberadas
 
-- **Hardware**: `import-tree` ignora `modules/_hardware/`; cada host importa su archivo por ruta. Las plantillas públicas son genéricas y no contienen UUIDs reales.
+- **Hardware**: `import-tree` ignora `modules/_hardware/`; cada host importa su archivo por ruta. Las plantillas públicas son genéricas y no contienen UUIDs reales. Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen Btrfs + swap LUKS + `boot.resumeDevice`; la de `enerbyservice` (VPS) usa ext4 sin hibernación por defecto.
+- **Inputs**: `nixpkgs`, `flake-parts`, `import-tree`, `home-manager`, `treefmt-nix`, `sops-nix` y `nix-flatpak` (este último solo lo usa el aspecto `gaming-geforcenow` de `enerbypc`).
 - **Secretos**: los archivos cifrados viven en `secrets/<host>/` con `.sops.yaml`; las claves privadas nunca están en el repo.

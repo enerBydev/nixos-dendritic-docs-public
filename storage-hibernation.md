@@ -1,0 +1,92 @@
+# Almacenamiento Btrfs, swap y hibernación
+
+## Matriz por host
+
+| Host | Sistema de archivos root | Swap | Hibernación | Aspectos |
+|---|---|---|---|---|
+| `enerbypc` | Btrfs (subvolúmenes `@`, `@home`, `@nix`) | Partición LUKS (o swapfile Btrfs) | Sí (`boot.resumeDevice`) | `filesystem-btrfs`, `power-hibernation` |
+| `enerbydev` | Btrfs (subvolúmenes) | Partición LUKS en la VM real (8.4 GiB) | Sí (`boot.resumeDevice` real) | `filesystem-btrfs`, `power-hibernation` |
+| `enerbywork` | Btrfs (subvolúmenes) | Partición LUKS (o swapfile Btrfs) | Sí (`boot.resumeDevice`) | `filesystem-btrfs`, `power-hibernation` |
+| `enerbyserver` | Btrfs (subvolúmenes) | Partición LUKS (o swapfile Btrfs) | Configurada pero opcional | `filesystem-btrfs`, `power-hibernation` |
+| `enerbyservice` | ext4 (plantilla VPS) | — | No por defecto (VPS edge) | — |
+
+- Las plantillas públicas de `modules/_hardware/*.nix` usan dispositivos placeholder (`/dev/mapper/luks-root`, `/dev/mapper/luks-swap`) y no contienen UUIDs reales. Al provisionar, se reemplazan por la salida de `nixos-generate-config --show-hardware-config`, ajustando los mapper reales.
+- La VM real de `enerbydev` mantiene su hardware local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix`; su `boot.resumeDevice` es `/dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1` (misma swap que `/etc/fstab`, 8.4 GiB frente a 3.8 GiB de RAM).
+- `enerbyservice` es un VPS edge público: la plantilla usa ext4 sin swap/hibernación porque los proveedores no suelen soportar S4 y un servicio expuesto no debe hibernar. Si el proveedor lo permite, se puede adaptar su `_hardware/enerbyservice.nix` e importar los aspectos.
+
+## Aspectos
+
+### `filesystem-btrfs.nix`
+
+```nix
+services.btrfs.autoScrub = {
+  enable = true;
+  interval = "monthly";
+};
+```
+
+El módulo de NixOS añade `btrfs-progs` y los módulos necesarios en initrd; `autoScrub` programa `btrfs-scrub@<mount>.service` para cada sistema Btrfs montado (deduplicado por dispositivo). `btrfs scrub` verifica integridad leyendo datos y metadatos; no repara por sí solo (para RAID con redundancia, `btrfs scrub` repara desde la copia buena).
+
+### `power-hibernation.nix`
+
+- Comprueba en evaluación que `boot.resumeDevice != ""`; si falta, el eval falla con un mensaje indicando que se configure en `modules/_hardware/<host>.nix`.
+- **NixOS 26.11**: el initrd scripted fue eliminado y `boot.initrd.systemd.enable` ya no existe; el initrd systemd es obligatorio. NixOS añade automáticamente `resume=${boot.resumeDevice}` a `boot.kernelParams` (en `nixos/modules/system/boot/systemd/initrd.nix`), por lo que no hay que escribir `resume=` manualmente.
+- No se debe usar `randomEncryption` en la swap si se quiere hibernar: la clave aleatoria cambia en cada arranque y la imagen no se podría reanudar.
+
+## Swap en partición LUKS (recomendado)
+
+Ejemplo (el de la VM real `enerbydev`):
+
+```nix
+swapDevices = [
+  { device = "/dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1"; }
+];
+
+boot.resumeDevice = "/dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1";
+```
+
+- El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; en la VM `swapon --show` muestra `/dev/dm-1`, symlink de ese mapper). En initrd, NixOS desbloquea el LUKS con el keyfile (`/boot/crypto_keyfile.bin` en la VM) antes de reanudar.
+- La swap cifrada con LUKS protege la imagen de hibernación en disco.
+- Tamaño recomendado: al menos la RAM instalada (la imagen se comprime, pero conviene margen). En la VM: 8.4 GiB de swap para 3.8 GiB de RAM.
+- Verificar tras el `switch`:
+
+```bash
+swapon --show
+cat /proc/cmdline | tr ' ' '\n' | grep '^resume='
+sudo systemctl hibernate
+```
+
+## Swapfile en Btrfs
+
+NixOS crea el swapfile automáticamente con `btrfs filesystem mkswapfile` (`nixos/modules/config/swap.nix`):
+
+```nix
+swapDevices = [
+  {
+    device = "/swap/swapfile";
+    size = 16384; # MiB
+  }
+];
+
+boot.resumeDevice = "/dev/mapper/luks-<root>"; # dispositivo que contiene el swapfile
+boot.kernelParams = [ "resume_offset=<n>" ];
+```
+
+Calcular `<n>` en el host, con el swapfile ya montado/creado:
+
+```bash
+sudo btrfs inspect-internal map-swapfile -r /swap/swapfile
+```
+
+Ese valor ya está en las unidades que espera `/sys/power/resume_offset` (depende del tamaño de página del sistema), por lo que se usa tal cual en `resume_offset=`. El `boot.resumeDevice` es el dispositivo Btrfs que contiene el archivo, no el archivo. Si el sistema Btrfs está dentro de LUKS, la imagen queda cifrada; si no, queda en claro en disco.
+
+## Verificación y solución de problemas
+
+1. `nix eval --json .#nixosConfigurations.<host>.config --apply 'c: { resume = c.boot.resumeDevice; params = builtins.filter (p: builtins.match "resume.*" p != null) c.boot.kernelParams; swap = map (s: s.device) c.swapDevices; }'`
+2. `nixos-rebuild build --flake .#<host>` y `switch`; reiniciar si se cambió `boot.resumeDevice`/kernel params (el `resume=` entra en el próximo arranque).
+3. `swapon --show` confirma que la swap está activa y su tamaño.
+4. `cat /proc/cmdline` debe contener `resume=<mapper>` (y `resume_offset=<n>` si es swapfile).
+5. `sudo systemctl hibernate` prueba la hibernación; al encender, el sistema debe reanudar en la misma sesión. Si arranca de cero, revisar que `resume` y `resume_offset` sean correctos y que el initrd pueda desbloquear el LUKS.
+6. `systemd-analyze` o `journalctl -b -u systemd-hibernate-resume` ayudan a diagnosticar. No probar hibernación por primera vez en una máquina remota sin acceso de recuperación.
+
+> **Límite de validación actual:** la configuración de `enerbydev` se ha validado por evaluación (`drvPath`, `boot.resumeDevice`, `resume=` en kernelParams, swap LUKS); no se ha ejecutado `systemctl hibernate` ni `switch` en vivo en esta sesión. En la VM se puede probar cuando haya ventana de mantenimiento.

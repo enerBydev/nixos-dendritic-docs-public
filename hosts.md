@@ -4,10 +4,10 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 
 | Host | Perfil | DE | Red / VPN | Aspectos clave | HM específico |
 |---|---|---|---|---|---|
-| `enerbypc` | Daily PC personal: ocio, multimedia, navegador personal, gaming, compras, sin desarrollo pesado | COSMIC DE | LAN doméstica (sin Tailscale) | `base`, `network-manager`, `desktop-cosmic`, `audio-pipewire`, `firefox`, `thunderbird`, `printing`, `openssh`, `gaming-steam`, `multimedia-obs`, `user-enerby` | `gui-apps`, `gaming-mangohud`, `gaming-apps`, `multimedia-apps` |
-| `enerbydev` | Dev Lab / Daily Hybrid: I+D, diseño, programación, arquitectura e ingeniería IT | COSMIC DE | LAN / VPN Tailscale | `base`, `network-manager`, `tailscale`, `desktop-cosmic`, `audio-pipewire`, `firefox`, `printing`, `openssh`, `dev-rust`, `dev-node`, `dev-dotnet`, `dev-java`, `dev-python`, `dev-c`, `dev-infra`, `dev-infra-packages`, `dev-databases`, `dev-architecture`, `user-enerby` | `gui-apps`, `dev-design-apps`, `dev-cli` |
-| `enerbywork` | Workstation de producción / cliente: sólo trabajo y productividad IT, ligera, hardened, secretos aislados | COSMIC DE | LAN / VPN estricta (SSH sólo Tailscale, firewall default-deny) | `base`, `network-manager`, `tailscale`, `desktop-cosmic`, `audio-pipewire`, `printing`, `openssh`, `work-browser`, `thunderbird`, `hardening-workstation`, `secrets-sops`, `user-enerby` | `gui-apps`, `work-apps` |
-| `enerbyserver` | Servidor interno homelab: monitoreo, NAS, caché binaria, CI local; cero puertos a internet | Headless | LAN (`lan0` lógica) / Tailscale | `base`, `tailscale`, `openssh`, `server-monitoring`, `server-nas`, `server-cache`, `server-ci`, `server-secrets`, `user-enerby` | Ninguno extra |
+| `enerbypc` | Daily PC personal: ocio, multimedia, navegador personal, gaming, compras, sin desarrollo pesado | COSMIC DE | LAN doméstica (sin Tailscale) | `base`, `filesystem-btrfs`, `power-hibernation`, `network-manager`, `desktop-cosmic`, `audio-pipewire`, `firefox`, `thunderbird`, `printing`, `openssh`, `gaming-steam`, `gaming-geforcenow`, `multimedia-obs`, `user-enerby` | `gui-apps`, `gaming-mangohud`, `gaming-apps`, `multimedia-apps` |
+| `enerbydev` | Dev Lab / Daily Hybrid: I+D, diseño, programación, arquitectura e ingeniería IT | COSMIC DE | LAN / VPN Tailscale | `base`, `filesystem-btrfs`, `power-hibernation`, `network-manager`, `tailscale`, `desktop-cosmic`, `audio-pipewire`, `firefox`, `printing`, `openssh`, `dev-rust`, `dev-node`, `dev-dotnet`, `dev-java`, `dev-python`, `dev-c`, `dev-infra`, `dev-infra-packages`, `dev-databases`, `dev-architecture`, `user-enerby` | `gui-apps`, `dev-design-apps`, `dev-cli` |
+| `enerbywork` | Workstation de producción / cliente: sólo trabajo y productividad IT, ligera, hardened, secretos aislados | COSMIC DE | LAN / VPN estricta (SSH sólo Tailscale, firewall default-deny) | `base`, `filesystem-btrfs`, `power-hibernation`, `network-manager`, `tailscale`, `desktop-cosmic`, `audio-pipewire`, `printing`, `openssh`, `work-browser`, `thunderbird`, `hardening-workstation`, `secrets-sops`, `user-enerby` | `gui-apps`, `work-apps` |
+| `enerbyserver` | Servidor interno homelab: monitoreo, NAS, caché binaria, CI local; cero puertos a internet | Headless | LAN (`lan0` lógica) / Tailscale | `base`, `filesystem-btrfs`, `power-hibernation`, `tailscale`, `openssh`, `server-monitoring`, `server-nas`, `server-cache`, `server-ci`, `server-secrets`, `user-enerby` | Ninguno extra |
 | `enerbyservice` | VPS / edge público: productos, APIs y sitios web; Dokploy + Traefik | Headless | IP pública: firewall 22/80/443 + Tailscale | `base`, `tailscale`, `openssh`, `edge-dokploy`, `hardening-edge`, `secrets-sops`, `user-enerby` | Ninguno extra |
 
 ## Detalle por host
@@ -15,6 +15,8 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 ### `enerbypc`
 
 - **Gaming**: `programs.steam.enable` (unfree; activa `hardware.graphics.enable/enable32Bit`, `hardware.steam-hardware`, udev y `uinput`), `programs.steam.extest.enable` (Steam Input en Wayland), `programs.steam.protontricks.enable`, `programs.gamemode.enable`, `programs.gamescope { enable = true; capSysNice = true; }`, MangoHud vía Home Manager.
+- **GeForceNOW**: cliente oficial de NVIDIA como Flatpak declarativo con `nix-flatpak` (`inputs.nix-flatpak`): remoto `GeForceNOW` (`https://international.download.nvidia.com/GFNLinux/flatpak/geforcenow.flatpakrepo`) y app `com.nvidia.geforcenow`; `services.flatpak.enable = true`, actualización automática semanal (`update.auto.enable = true`). No existe paquete nixpkgs del cliente nativo.
+- **Almacenamiento**: Btrfs + swap en partición LUKS con `boot.resumeDevice` para hibernación y `services.btrfs.autoScrub` mensual; ver [storage-hibernation.md](storage-hibernation.md).
 - **Multimedia**: `programs.obs-studio.enable`, PipeWire con ALSA 32-bit, `vlc`, `mpv`, `ffmpeg`, `yt-dlp`, `qbittorrent`, `gimp`, `krita`, `inkscape`, `blender`, `audacity`, `handbrake`, `pavucontrol`, `easyeffects`, `libreoffice`, `telegram-desktop`, `spotify`, `discord`.
 - **Personal**: Firefox, Thunderbird, COSMIC, impresión CUPS.
 - **No incluye**: toolchains de desarrollo, Docker/Podman/libvirt, Tailscale, secretos sops, GNOME/GDM.
@@ -31,7 +33,9 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Contenedores/VM**: Docker + `docker-compose` + `distrobox` + `libvirt`/`qemu`/`virt-viewer`/`virt-manager`; usuario en grupos `docker` y `libvirtd`.
 - **Datos/API**: `postgresql`, `sqlite`, `redis`, `dbeaver-bin`, `bruno`.
 - **Arquitectura/diseño**: `plantuml`, `mermaid-cli`, `pandoc`, `typst`, `graphviz`, `d2`, `gimp`, `krita`, `inkscape`, `blender`, `drawio`.
-- **CLI extra**: `jq`, `yq`, `ripgrep`, `fd`, `bat`, `eza`, `tealdeer`, `lazygit`, `gh`, `just`, `nil`, `nixd`, `nixfmt`, `statix`, `deadnix`, `httpie`.
+- **CLI extra**: `jq`, `yq`, `ripgrep`, `fd`, `bat`, `eza`, `tealdeer`, `lazygit`, `just`, `nil`, `nixd`, `nixfmt`, `statix`, `deadnix`, `httpie`.
+- **Git/GitHub**: `git` configurado vía Home Manager (`user.name = "Rene Mendoza"`, `user.email = "admin@enerby.dev"`, `init.defaultBranch = "main"`), `gh` vía `programs.gh.enable` (con credential helper de Git y `git_protocol = "ssh"`), y **worktrunk (`wt`)** vía `programs.worktrunk` 0.83.0 con integración zsh y Claude Code (hooks de worktree, seguimiento de actividad, statusline y skill `/wt-switch-create`).
+- **Almacenamiento**: Btrfs + swap LUKS + hibernación (`boot.resumeDevice` real de la VM en `_hardware/enerbydev.nix`; plantilla pública equivalente).
 - Red: Tailscale + SSH 22 en LAN.
 
 ### `enerbywork`
@@ -40,6 +44,7 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Sin toolchains de desarrollo, gaming, multimedia ni Docker/libvirt** (decisión `classify`: `work_toolchains = sin_toolchains`, 0.97). El desarrollo se hace en `enerbydev`.
 - **Hardening**: firewall default-deny y sin puertos abiertos (SSH sólo por `tailscale0`), SSH por llave, `fail2ban`, AppArmor + `apparmor-profiles`, `auditd`, sysctl hardened.
 - **Secretos aislados**: `sops-nix` configurado con clave age propia de `enerbywork` (`/var/lib/sops-nix/key.txt`); todavía sin secretos declarados. Se añadirán en `secrets/work/` con `sops` cuando se necesiten.
+- **Almacenamiento**: Btrfs + swap LUKS + hibernación (`filesystem-btrfs`, `power-hibernation`); plantilla pública en `modules/_hardware/enerbywork.nix`.
 
 ### `enerbyserver`
 
@@ -48,6 +53,7 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Caché binaria**: Harmonia (`:5000`) firmada con `enerbyserver-cache-1` (clave privada en sops); clave pública: `enerbyserver-cache-1:1HDsHk8Y90C3vDP4YAkyjM1G4XnRlFPiVXkC9TY798Y=`; GC semanal >30d y `ensureFree = 10G`.
 - **CI local**: Forgejo (`:3000`, SQLite, LFS, dumps diarios, registro deshabilitado) + `forgejo-runner` (Docker + host) con token en sops.
 - **Red**: sin puertos a internet; firewall sólo en `tailscale0` (trusted) y `lan0` (interfaz lógica; ajustar al nombre real). `networking.useDHCP = true`. Timezone UTC.
+- **Almacenamiento**: Btrfs + swap LUKS + `boot.resumeDevice` (hibernación opcional; quitar `power-hibernation` y swap si no se desea) con scrub mensual.
 - **Headless**: sin COSMIC ni apps GUI.
 
 ### `enerbyservice`
@@ -56,4 +62,5 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Firewall**: `allowedTCPPorts = [22 80 443]`, `allowedUDPPorts = [443]`, `tailscale0` trusted. Regla raw de iptables/ip6tables restringe el puerto 3000 del panel a `tailscale0`/loopback porque Docker puede saltarse el firewall de NixOS.
 - **Hardening**: `fail2ban`, AppArmor + profiles, `auditd`, sysctl hardened, SSH por llave.
 - **Secretos**: `secrets/service/` con clave age propia.
+- **Almacenamiento**: plantilla VPS con ext4 y sin swap/hibernación por defecto (los proveedores VPS no suelen soportar S4 y un edge público no debe hibernar); se puede adaptar `_hardware/enerbyservice.nix` si el proveedor lo permite.
 - **Headless**: sin COSMIC ni apps GUI.
