@@ -11,7 +11,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 ```
 
 - Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev` de la VM actual, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
-- Antes de habilitar SSH remoto, añadir la clave pública en `dendritic.sshAuthorizedKeys` (o en `~/.ssh/authorized_keys` del host). `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
+- El repo incluye por defecto una clave pública SSH (`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRwndEdRRcV8IFhMGGFaU/mbRH2QHTdgdZKqdJY9yFO enerby@nixos-dendritic`); la privada está en `~/.ssh/id_ed25519` de la máquina de administración (fuera del repo). Sustituirla por la clave propia al clonar. `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
 
 ## 2. Red y Tailscale
 
