@@ -41,7 +41,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 
 ### Forgejo
 
-- Interfaz: `http://<tailscale-ip-o-LAN>:3000/` (el DNS `energyserver` debe resolver en LAN/Tailscale o usar IP).
+- Interfaz: `http://<tailscale-ip-o-LAN>:3000/` (el DNS `enerbyserver` debe resolver en LAN/Tailscale o usar IP).
 - Registro deshabilitado; crear el admin tras el primer arranque:
   ```bash
   sudo -u forgejo forgejo admin user create --admin --username enerby --email admin@enerby.dev --random-password-file /tmp/forgejo-admin-pass
@@ -55,7 +55,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 
 ### Grafana / Prometheus / Loki / Alloy
 
-- URLs: Grafana `http://energyserver:3001`, Prometheus `http://energyserver:9090`.
+- URLs: Grafana `http://enerbyserver:3001`, Prometheus `http://enerbyserver:9090`.
 - Usuario `admin`; contraseña y `secret_key` son valores aleatorios reales cifrados en sops y se leen de `/run/secrets/server/grafana-*`.
 - Datasources Prometheus y Loki provisionados; plugins `grafanaPlugins.prometheus` y `grafanaPlugins.loki` declarados (Grafana 13 los separó del paquete base).
 - Alloy lee el journal del sistema y lo envía a Loki (`127.0.0.1:3100`).
@@ -71,13 +71,13 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 
 ### Caché Harmonia
 
-- Endpoint: `http://energyserver:5000` (o IP Tailscale).
-- Clave pública: `energyserver-cache-1:xqm5V5fes98Mypw/x9NEcZDWs1NWbY+ZeqIx2oZtF1s=`.
+- Endpoint: `http://enerbyserver:5000` (o IP Tailscale).
+- Clave pública: `enerbyserver-cache-1:1HDsHk8Y90C3vDP4YAkyjM1G4XnRlFPiVXkC9TY798Y=`.
 - Clientes (opcional):
   ```nix
   nix.settings = {
-    substituters = [ "http://energyserver:5000" ];
-    trusted-public-keys = [ "energyserver-cache-1:xqm5V5fes98Mypw/x9NEcZDWs1NWbY+ZeqIx2oZtF1s=" ];
+    substituters = [ "http://enerbyserver:5000" ];
+    trusted-public-keys = [ "enerbyserver-cache-1:1HDsHk8Y90C3vDP4YAkyjM1G4XnRlFPiVXkC9TY798Y=" ];
   };
   ```
 - La clave privada de firma está en sops (`server/harmonia-cache-key`). Si se pierde, regenerar con `nix key generate-secret --key-name enerbyserver-cache-1` y actualizar la pública en clientes.

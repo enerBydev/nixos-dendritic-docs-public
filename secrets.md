@@ -5,7 +5,7 @@
 - **Herramienta:** `sops-nix` (`inputs.sops-nix.nixosModules.sops`) con `age` (claves X25519 clásicas).
 - **Claves por host:** una clave age independiente para `enerbywork`, `enerbyserver`, `enerbyservice`; las claves privadas **nunca** se commitean.
 - **Rutas:** `secrets/work/*.yaml`, `secrets/server/*.yaml`, `secrets/service/*.yaml`; `.sops.yaml` contiene solo claves públicas y reglas por ruta.
-- **Aislamiento:** `enerbywork` sólo importa `secrets-sops` + `work-secrets`; su clave no descifra secretos de server/service y viceversa. Los otros hosts no importan sops.
+- **Aislamiento:** cada host tiene su propia clave age. `enerbyserver` importa `server-secrets` (módulo sops-nix + clave + secretos); `enerbywork` y `enerbyservice` importan `secrets-sops` (módulo + clave, listos para añadir secretos). La clave de un host no descifra secretos de otro y `enerbypc`/`enerbydev` no importan sops.
 - **En el host:** la clave privada se instala en `/var/lib/sops-nix/key.txt` (root, 0600); `sops.age.keyFile` apunta ahí. `sops.age.generateKey = false` para no generar una clave nueva que no descifraría los archivos existentes.
 - **Validación:** `sops.validateSopsFiles = true` (por defecto) verifica el archivo cifrado en evaluación.
 
@@ -48,7 +48,7 @@ sudo install -m 600 enerbyserver.age /var/lib/sops-nix/key.txt
 | `secrets/server/example.yaml` | `grafana-admin`, `grafana-secret-key`, `forgejo-runner-token`, `harmonia-cache-key` | Grafana admin y `secret_key` son **aleatorios reales** (cifrados; se leen con `$__file{}`); la clave de firma Harmonia es real; `forgejo-runner-token` es un **placeholder** que se sustituye al registrar el runner en Forgejo |
 
 - **`enerbywork`** y **`enerbyservice`**: importan el módulo `secrets-sops` con su clave age propia en `/var/lib/sops-nix/key.txt`, pero todavía no tienen secretos declarados; se añaden con `sops secrets/<host>/<archivo>.yaml` y `sops.secrets."<host>/<clave>"` cuando se necesiten.
-- La clave de firma de Harmonia (`server/harmonia-cache-key`) se genera con `nix key generate-secret --key-name enerbyserver-cache-1`; su pública es `energyserver-cache-1:xqm5V5fes98Mypw/x9NEcZDWs1NWbY+ZeqIx2oZtF1s=`. La privada está cifrada en `secrets/server/example.yaml` y en el resguardo offline del propietario.
+- La clave de firma de Harmonia (`server/harmonia-cache-key`) se genera con `nix key generate-secret --key-name enerbyserver-cache-1`; su pública es `enerbyserver-cache-1:1HDsHk8Y90C3vDP4YAkyjM1G4XnRlFPiVXkC9TY798Y=`. La privada está cifrada en `secrets/server/example.yaml` y en el resguardo offline del propietario.
 - El único valor no definitivo es `forgejo-runner-token` (no se puede obtener hasta crear el runner en Forgejo); el servicio `forgejo-runner` no conectará hasta sustituirlo.
 
 ## Reglas de seguridad

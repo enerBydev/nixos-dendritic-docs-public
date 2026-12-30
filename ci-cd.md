@@ -13,7 +13,8 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 - **`dev`**: integración; recibe squash merges de ramas cortas.
 - **`qa/staging`**: temporal; solo acepta PRs desde `dev`; se elimina tras promover a `main`.
 - Reglas verificadas por `scripts/ci/check-branch-policy.sh` y `.github/workflows/pr-policy.yml`.
-- `main` y `dev`: sin force-push, sin borrado, PR obligatorio, conversaciones resueltas, checks `nix-validate` y `pr-policy`, enforce_admins. Configuración reproducible con `scripts/github/configure-branch-protection.sh` (requiere `gh auth login`).
+- `main` y `dev`: sin force-push, sin borrado, PR obligatorio, conversaciones resueltas, checks `nix-validate` y `pr-policy`, enforce_admins. Configuración reproducible con `scripts/github/configure-branch-protection.sh` (requiere `gh auth login`). El script deja `delete_branch_on_merge=false` para no borrar `dev` al mergear `dev -> qa/staging`; GitHub no permite restringir por API el método de merge por rama, así que la regla "squash a dev / merge commit a main" se revisa en cada PR. `required_approving_review_count` es 0 para un repo unipersonal; subirlo cuando haya más revisores.
+- Cada repo de documentación (`docs-public` y `docs-internal`) debe tener su propio `CODEOWNERS` y protección de rama; el `CODEOWNERS` del repo principal solo gobierna el puntero del submódulo.
 
 ## Workflows
 
@@ -30,7 +31,7 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 
 - `release-please-config.json` (`release-type: simple`, `include-v-in-tag`, changelog `CHANGELOG.md`).
 - `.release-please-manifest.json`: versión actual `0.1.0`.
-- Convención: `feat` → minor, `fix` → patch mientras sea `0.x` (`bump-minor-pre-major: true`), `BREAKING CHANGE` → major.
+- Convención: mientras sea `0.x` (`bump-minor-pre-major: true`), `feat` y `BREAKING CHANGE` incrementan minor y `fix` incrementa patch; a partir de `1.0`, `BREAKING CHANGE` incrementa major.
 - Tags `vX.Y.Z`; releases en GitHub con notas generadas.
 
 ## Configuración remota (pendiente de credenciales)
@@ -47,7 +48,7 @@ El repositorio y los submódulos se crean en GitHub con:
    ```bash
    ./scripts/github/configure-branch-protection.sh enerBydev/nixos-dendritic
    ```
-4. Activar GitHub Actions, Issues, Security Advisories y (opcional) `RELEASE_PLEASE_TOKEN` (PAT con `contents: write`, `pull-requests: write`) si se quiere que los PR de release disparen workflows; si no, se usa `GITHUB_TOKEN`.
+4. Activar GitHub Actions, Issues y Security Advisories. Configurar `RELEASE_PLEASE_TOKEN` (PAT con `contents: write`, `pull-requests: write`) como secret obligatorio para que el PR de release dispare CI y el evento `release: published` dispare el back-merge (los eventos generados con `GITHUB_TOKEN` no inician workflows).
 5. En Settings → Branches, verificar las reglas creadas por el script.
 
 ## Validación local
