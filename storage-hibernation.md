@@ -11,7 +11,7 @@
 | `enerbyservice` | ext4 (plantilla VPS) | — | No por defecto (VPS edge) | — |
 
 - Las plantillas públicas de `modules/_hardware/*.nix` usan dispositivos placeholder (`/dev/mapper/luks-root`, `/dev/mapper/luks-swap`) y no contienen UUIDs reales. Al provisionar, se reemplazan por la salida de `nixos-generate-config --show-hardware-config`, ajustando los mapper reales.
-- La VM real de `enerbydev` mantiene su hardware local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix`; su `boot.resumeDevice` es `/dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1` (misma swap que `/etc/fstab`, 8.4 GiB frente a 3.8 GiB de RAM).
+- La VM real de `enerbydev` mantiene su hardware local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix`; su `boot.resumeDevice` es `/dev/mapper/luks-<uuid-swap>` (misma swap que `/etc/fstab`, 8.4 GiB frente a 3.8 GiB de RAM).
 - `enerbyservice` es un VPS edge público: la plantilla usa ext4 sin swap/hibernación porque los proveedores no suelen soportar S4 y un servicio expuesto no debe hibernar. Si el proveedor lo permite, se puede adaptar su `_hardware/enerbyservice.nix` e importar los aspectos.
 
 ## Aspectos
@@ -39,10 +39,10 @@ Ejemplo (el de la VM real `enerbydev`):
 
 ```nix
 swapDevices = [
-  { device = "/dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1"; }
+  { device = "/dev/mapper/luks-<uuid-swap>"; }
 ];
 
-boot.resumeDevice = "/dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1";
+boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 ```
 
 - El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; en la VM `swapon --show` muestra `/dev/dm-1`, symlink de ese mapper). En initrd, NixOS desbloquea el LUKS con el keyfile (`/boot/crypto_keyfile.bin` en la VM) antes de reanudar.

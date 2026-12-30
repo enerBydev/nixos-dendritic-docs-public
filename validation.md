@@ -12,7 +12,7 @@ Resultados de la validación local/CI de la configuración (2026-12-30 UTC):
 | Política de ramas y títulos | 10/10 casos de topología PASS + títulos convencionales |
 | GeForceNOW en `enerbypc` | `services.flatpak.enable = true`, remotos `flathub` + `GeForceNOW`, app `com.nvidia.geforcenow` (origen `GeForceNOW`), timer semanal; `nix-flatpak` lockeado (`0265678`) |
 | worktrunk / `gh` / git en `enerbydev` | `programs.worktrunk.enable = true` (zsh + Claude Code: hooks, statusline, skill `wt-switch-create`), `programs.gh.enable = true`, `programs.claude-code.enable = true`; `worktrunk-0.83.0` construido y `wt --version` = `wt 0.83.0`; git HM con identidad declarada |
-| Btrfs + swap + hibernación | `enerbydev` real: `boot.resumeDevice = /dev/mapper/luks-24b26d54-32b3-4c03-9cab-6333057d2ba1`, kernelParam `resume=...`, swap LUKS 8.4 GiB, `btrfs-scrub@` activo; plantillas Btrfs+swap+resume en pc/dev/work/server; `enerbyservice` ext4 sin hibernación |
+| Btrfs + swap + hibernación | `enerbydev` real: `boot.resumeDevice = /dev/mapper/luks-<uuid-swap>`, kernelParam `resume=...`, swap LUKS 8.4 GiB, `btrfs-scrub@` activo; plantillas Btrfs+swap+resume en pc/dev/work/server; `enerbyservice` ext4 sin hibernación |
 | Build completo `enerbywork` | OK (`/nix/store/awgsbq549abr8m3rgkgd6a4dsvlpp9q5-nixos-system-enerbywork...`) |
 | Build completo `enerbyserver` | OK (`/nix/store/9pz6va20f58plyimcfyiq6150h9wa67d-nixos-system-enerbyserver...`) |
 | Build completo `enerbyservice` | OK (`/nix/store/y7jp4l41gx2mzy8zq1p51xciyp6dhrda-nixos-system-enerbyservice...`) |

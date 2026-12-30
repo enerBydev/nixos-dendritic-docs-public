@@ -58,3 +58,8 @@ sudo install -m 600 enerbyserver.age /var/lib/sops-nix/key.txt
 3. Rotar un secreto: `sops secrets/<host>/archivo.yaml`, actualizar valor, commit; para compromiso, rotar también la clave age y re-cifrar.
 4. No usar el mismo secreto en hosts distintos si el aislamiento es requisito.
 5. El repo es público: los archivos cifrados pueden serlo; las claves privadas no.
+6. Los UUID reales de hardware/LUKS (formato `8-4-4-4-12`) no se publican en la documentación; usar placeholders como `/dev/mapper/luks-<uuid-swap>`.
+
+## Nota sobre el UUID LUKS histórico
+
+El UUID real de la swap LUKS local estuvo publicado en versiones anteriores de esta documentación pública y sigue presente en el historial público de git. **No es una clave de descifrado**: conocerlo no permite descifrar el volumen LUKS ni acceder a los datos. La rotación del UUID (o la reescritura del historial público) queda como decisión operativa pendiente del propietario. El superproyecto incluye `scripts/ci/check-no-hardware-uuids.sh`, conectado a `scripts/ci/check.sh`, para impedir nuevas apariciones en `README.md` y `docs/public/**`; el guard escanea el árbol de trabajo, no el historial.
