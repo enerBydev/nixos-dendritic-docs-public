@@ -1,0 +1,118 @@
+# Operación, bootstrap y runbooks
+
+## 1. Provisionar un host nuevo
+
+```bash
+# En la máquina destino, con NixOS ISO/minimal:
+nixos-generate-config --show-hardware-config | sudo tee /mnt/etc/nixos/hardware-configuration.nix
+# Copiar el repo (o git clone) y reemplazar la plantilla:
+sudo cp hardware-configuration.nix /etc/nixos/modules/_hardware/<host>.nix
+sudo nixos-rebuild switch --flake /etc/nixos#<host>
+```
+
+- Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev` de la VM actual, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
+- Antes de habilitar SSH remoto, añadir la clave pública en `dendritic.sshAuthorizedKeys` (o en `~/.ssh/authorized_keys` del host). `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
+
+## 2. Red y Tailscale
+
+```bash
+sudo tailscale up --ssh=false
+tailscale status
+```
+
+- `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice`: `services.tailscale.enable = true` y `networking.firewall.trustedInterfaces = [ "tailscale0" ]`.
+- `enerbywork`: firewall default-deny sin puertos abiertos; SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
+- `enerbyserver`: sólo `tailscale0` y la interfaz lógica `lan0` (ajustar nombre real de NIC en `hosts/enerbyserver.nix` y subred NFS en `server-nas.nix`).
+- `enerbyservice`: público 22/80/443 TCP + 443 UDP; `tailscale0` trusted para administración.
+
+## 3. Secretos sops
+
+Ver [secrets.md](secrets.md). Resumen:
+
+```bash
+sudo install -d -m 700 /var/lib/sops-nix
+sudo install -m 600 /ruta/segura/<host>.age /var/lib/sops-nix/key.txt
+sudo nixos-rebuild switch --flake .#<host>
+```
+
+Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta instalar `/var/lib/sops-nix/key.txt`.
+
+## 4. `enerbyserver`: servicios
+
+### Forgejo
+
+- Interfaz: `http://<tailscale-ip-o-LAN>:3000/` (el DNS `energyserver` debe resolver en LAN/Tailscale o usar IP).
+- Registro deshabilitado; crear el admin tras el primer arranque:
+  ```bash
+  sudo -u forgejo forgejo admin user create --admin --username enerby --email admin@enerby.dev --random-password-file /tmp/forgejo-admin-pass
+  sudo cat /tmp/forgejo-admin-pass   # guardar en KeePassXC y borrar el archivo
+  ```
+- Runner: registrar el runner en Forgejo (Site Administration → Actions → Runners → Create new runner) y copiar `uuid` y `token`:
+  - `uuid` → `modules/aspects/server-ci.nix` (`server.connections.default.uuid`; el placeholder actual es `00000000-...`).
+  - `token` → cifrar en `secrets/server/example.yaml` con clave `forgejo-runner-token` (`sops secrets/server/example.yaml`).
+  - Aplicar con `sudo nixos-rebuild switch --flake .#enerbyserver`.
+- El runner usa Docker (`docker:docker://node:24-bookworm`) y host (`host:host` con Nix/Git). Los jobs corren con acceso al daemon Docker: no confiar en PRs no revisados en este runner.
+
+### Grafana / Prometheus / Loki / Alloy
+
+- URLs: Grafana `http://energyserver:3001`, Prometheus `http://energyserver:9090`.
+- Usuario `admin`; contraseña y `secret_key` se leen de `/run/secrets/server/grafana-*` (cifrados con sops). **Rotar los dummies** antes de exponer el servicio.
+- Datasources Prometheus y Loki provisionados; plugins `grafanaPlugins.prometheus` y `grafanaPlugins.loki` declarados (Grafana 13 los separó del paquete base).
+- Alloy lee el journal del sistema y lo envía a Loki (`127.0.0.1:3100`).
+
+### Samba / NFS
+
+- Share Samba `nas` en `/srv/nas`, usuario `enerby`. Crear contraseña Samba:
+  ```bash
+  sudo smbpasswd -a enerby
+  ```
+- NFS exporta `/srv/nas` a `192.168.0.0/16` con `all_squash`, `anonuid=1000` (UID de enerby). Ajustar subred en `modules/aspects/server-nas.nix`.
+- Puertos abiertos sólo en `lan0`/`tailscale0`: 22, 3000, 3001, 5000, 9090, 139, 445, 111, 2049, 20048, 32765, 32769 (TCP) y 137, 138, 111, 2049, 20048, 32765, 32769 (UDP).
+
+### Caché Harmonia
+
+- Endpoint: `http://energyserver:5000` (o IP Tailscale).
+- Clave pública: `energyserver-cache-1:xqm5V5fes98Mypw/x9NEcZDWs1NWbY+ZeqIx2oZtF1s=`.
+- Clientes (opcional):
+  ```nix
+  nix.settings = {
+    substituters = [ "http://energyserver:5000" ];
+    trusted-public-keys = [ "energyserver-cache-1:xqm5V5fes98Mypw/x9NEcZDWs1NWbY+ZeqIx2oZtF1s=" ];
+  };
+  ```
+- La clave privada de firma está en sops (`server/harmonia-cache-key`). Si se pierde, regenerar con `nix key generate-secret --key-name enerbyserver-cache-1` y actualizar la pública en clientes.
+
+## 5. `enerbyservice`: Dokploy
+
+- `systemd.services.dokploy-bootstrap` ejecuta el instalador oficial de Dokploy **v0.31.13** (hash verificado) una sola vez si el servicio Swarm `dokploy` no existe. Crea el stack Dokploy (panel + PostgreSQL 16 + Traefik) en Docker Swarm.
+- **Acceso inicial al panel (3000)**: sólo por `tailscale0` o loopback gracias a la regla raw de `dokploy-firewall-guard`; entrar con `http://<tailscale-ip-del-vps>:3000` o túnel SSH:
+  ```bash
+  ssh -L 3000:127.0.0.1:3000 enerby@<tailscale-ip>
+  ```
+  No abrir 3000 en el firewall público.
+- Crear la cuenta admin en el panel y configurar un dominio con HTTPS (Traefik de Dokploy).
+- Tras verificar el dominio, deshabilitar el puerto 3000 en Dokploy:
+  ```bash
+  sudo docker service update --publish-rm "published=3000,target=3000,mode=host" dokploy
+  ```
+- Actualizar Dokploy (manual, desde release pinada):
+  ```bash
+  curl -fsSL https://github.com/Dokploy/dokploy/releases/download/v0.31.13/install.sh | sudo bash -s update
+  ```
+- **Naturaleza híbrida**: NixOS gestiona Docker, firewall, SSH, Tailscale, hardening y el bootstrap; Dokploy gestiona aplicaciones, bases de datos y configuración de Traefik de forma imperativa en `/etc/dokploy` y volúmenes Docker. Los backups de Dokploy/Postgres deben programarse desde Dokploy o con restic.
+
+## 6. Actualizaciones y rollback
+
+```bash
+cd /etc/nixos
+nix flake update                # actualizar inputs (revisar PR en dev)
+nix fmt -- --ci
+./scripts/ci/check.sh
+sudo nixos-rebuild build --flake .#<host>
+sudo nixos-rebuild switch --flake .#<host>
+# Rollback:
+sudo nixos-rebuild switch --rollback
+```
+
+- No ejecutar `switch` sin build previo en hosts remotos; usar `--target-host`/`--build-host` o el runner de CI.
+- `hardware-configuration.nix` real no se publica; tras `nixos-generate-config`, revisar que no se añadan claves o tokens.
