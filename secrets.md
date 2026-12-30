@@ -41,17 +41,15 @@ sudo install -m 600 enerbyserver.age /var/lib/sops-nix/key.txt
 #    y usarlo en /run/secrets/server/nuevo (o $__file{/run/secrets/server/nuevo} en Grafana)
 ```
 
-## Secretos de ejemplo actuales
+## Secretos configurados actualmente
 
-Todos los archivos están cifrados; los valores son **dummies** que deben rotarse:
-
-| Archivo | Clave(s) | Uso |
+| Archivo | Clave(s) | Estado / uso |
 |---|---|---|
-| `secrets/work/example.yaml` | `example` | Validar `sops-nix` en `enerbywork` (`/run/secrets/work/example`) |
-| `secrets/server/example.yaml` | `grafana-admin`, `grafana-secret-key`, `forgejo-runner-token`, `harmonia-cache-key` | Grafana `$__file{}`, token de `forgejo-runner`, clave de firma Harmonia `energyserver-cache-1` |
-| `secrets/service/example.yaml` | `example` | Validar `sops-nix` en `enerbyservice` |
+| `secrets/server/example.yaml` | `grafana-admin`, `grafana-secret-key`, `forgejo-runner-token`, `harmonia-cache-key` | Grafana admin y `secret_key` son **aleatorios reales** (cifrados; se leen con `$__file{}`); la clave de firma Harmonia es real; `forgejo-runner-token` es un **placeholder** que se sustituye al registrar el runner en Forgejo |
 
-> La clave de firma de Harmonia (`server/harmonia-cache-key`) se genera con `nix key generate-secret --key-name enerbyserver-cache-1`; su pública es `energyserver-cache-1:xqm5V5fes98Mypw/x9NEcZDWs1NWbY+ZeqIx2oZtF1s=`. La privada está cifrada en `secrets/server/example.yaml` y también en el resguardo offline del propietario.
+- **`enerbywork`** y **`enerbyservice`**: importan el módulo `secrets-sops` con su clave age propia en `/var/lib/sops-nix/key.txt`, pero todavía no tienen secretos declarados; se añaden con `sops secrets/<host>/<archivo>.yaml` y `sops.secrets."<host>/<clave>"` cuando se necesiten.
+- La clave de firma de Harmonia (`server/harmonia-cache-key`) se genera con `nix key generate-secret --key-name enerbyserver-cache-1`; su pública es `energyserver-cache-1:xqm5V5fes98Mypw/x9NEcZDWs1NWbY+ZeqIx2oZtF1s=`. La privada está cifrada en `secrets/server/example.yaml` y en el resguardo offline del propietario.
+- El único valor no definitivo es `forgejo-runner-token` (no se puede obtener hasta crear el runner en Forgejo); el servicio `forgejo-runner` no conectará hasta sustituirlo.
 
 ## Reglas de seguridad
 

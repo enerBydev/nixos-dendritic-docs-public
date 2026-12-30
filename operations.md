@@ -56,7 +56,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 ### Grafana / Prometheus / Loki / Alloy
 
 - URLs: Grafana `http://energyserver:3001`, Prometheus `http://energyserver:9090`.
-- Usuario `admin`; contraseña y `secret_key` se leen de `/run/secrets/server/grafana-*` (cifrados con sops). **Rotar los dummies** antes de exponer el servicio.
+- Usuario `admin`; contraseña y `secret_key` son valores aleatorios reales cifrados en sops y se leen de `/run/secrets/server/grafana-*`.
 - Datasources Prometheus y Loki provisionados; plugins `grafanaPlugins.prometheus` y `grafanaPlugins.loki` declarados (Grafana 13 los separó del paquete base).
 - Alloy lee el journal del sistema y lo envía a Loki (`127.0.0.1:3100`).
 

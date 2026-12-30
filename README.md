@@ -10,6 +10,7 @@ Documentación de uso y configuración del repositorio [`enerBydev/nixos-dendrit
 - [Secretos con sops-nix](secrets.md)
 - [CI/CD, ramas y releases](ci-cd.md)
 - [Bootstrap, operación y runbooks](operations.md)
+- [Validación y evidencias](validation.md)
 
 ## Inicio rápido
 
