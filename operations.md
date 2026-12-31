@@ -104,13 +104,18 @@ Verifica que `/etc/shadow` del sistema instalado tiene un hash para `enerby` (po
 ```bash
 sudo tailscale up --ssh=false
 tailscale status
+sudo tailscale netcheck
 ```
 
-- `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice`: `services.tailscale.enable = true` y `networking.firewall.trustedInterfaces = [ "tailscale0" ]`.
+- `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice`: `services.tailscale.enable = true` y `networking.firewall.trustedInterfaces = [ "tailscale0" ]` (sin duplicados; NixOS añade `lo`). `enerbypc` no importa `tailscale`.
+- **Política de firewall (UDP 41641)**: `modules/aspects/tailscale.nix` fija `services.tailscale.openFirewall = lib.mkDefault false`; cada host puede sobrescribirlo en su `hostModule`. `openFirewall = true` abre únicamente UDP 41641 (`services.tailscale.port`, el puerto WireGuard de Tailscale) para conexiones directas entrantes y **no** abre ningún puerto de servicios. `openFirewall = false` no abre UDP 41641: Tailscale sigue funcionando por DERP/relay o agujereado saliente (NAT traversal), con mayor latencia/ancho de banda cuando no consigue ruta directa.
+  - `enerbydev` (LAN doméstica/VPN): `services.tailscale.openFirewall = true` fijado en `modules/hosts/enerbydev.nix` → UDP 41641 abierto para conexiones directas.
+  - `enerbywork`, `enerbyserver`, `enerbyservice`: mantienen `openFirewall = false` → sin UDP 41641 (mínimo ataque; server con cero puertos a internet y service sólo 80/443 TCP + 443 UDP); usan DERP/relay o agujereado saliente.
+  - **Verificación tras provisionar**: `tailscale status` muestra la ruta por peer (`direct` o `relay "<región>"`); `sudo tailscale netcheck` informa `UDP: true/false`, puerto 41641 y NAT/mapeo. En `enerbydev` se espera ruta directa cuando la red lo permite; en work/server/service una ruta `relay`/DERP es esperada y no un fallo (no abrir UDP 41641 global en esos hosts). `tailscale ping <peer>` permite confirmar si el camino es directo o relay. El check `scripts/ci/check-tailscale-policy.sh` valida la evaluación de `openFirewall`, `allowedUDPPorts` y `trustedInterfaces` en los 4 hosts; cualquier override para abrir directo en otro host debe actualizar ese check y esta política.
 - `enerbypc` y `enerbydev`: perfil doméstico/dev; se mantiene Avahi/mDNS de COSMIC con `services.avahi.openFirewall = true` (UDP/5353 abierto en LAN) para descubrimiento de dispositivos.
-- `enerbywork`: firewall default-deny sin puertos abiertos TCP/UDP; Avahi/mDNS desactivado (`services.avahi.enable = false`, `openFirewall = false`); SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
-- `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS con `dendritic.lanSubnet`, default placeholder `192.168.1.0/24`). Importa `hardening-common`: fail2ban, AppArmor + `apparmor-profiles`, auditd y sysctl hardened activos.
-- `enerbyservice`: firewall público sólo 80/443 TCP + 443 UDP (Traefik HTTP/HTTPS y HTTP/3); `tailscale0` trusted para administración. SSH sólo por Tailscale (`ssh enerby@<tailscale-ip>`), sin 22 público; `fail2ban` y el resto del hardening siguen activos.
+- `enerbywork`: firewall default-deny sin puertos abiertos TCP/UDP; Avahi/mDNS desactivado (`services.avahi.enable = false`, `openFirewall = false`); Tailscale con `openFirewall = false` (sin UDP 41641, DERP/relay); SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
+- `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS con `dendritic.lanSubnet`, default placeholder `192.168.1.0/24`). Tailscale con `openFirewall = false` (sin UDP 41641, DERP/relay; cero puertos globales a internet). Importa `hardening-common`: fail2ban, AppArmor + `apparmor-profiles`, auditd y sysctl hardened activos.
+- `enerbyservice`: firewall público sólo 80/443 TCP + 443 UDP (Traefik HTTP/HTTPS y HTTP/3); `tailscale0` trusted para administración. SSH sólo por Tailscale (`ssh enerby@<tailscale-ip>`), sin 22 público; `fail2ban` y el resto del hardening siguen activos. Tailscale con `openFirewall = false`: el `[443]` UDP es de Traefik/HTTP/3, no se añade 41641 (usa DERP/relay o agujereado saliente).
 
 ## 3. Secretos sops
 
