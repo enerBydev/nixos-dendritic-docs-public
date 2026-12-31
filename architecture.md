@@ -7,8 +7,8 @@ El patrón Dendritic (especificación: <https://github.com/mightyiam/dendritic>)
 - `flake.nix` es un manifiesto mínimo: inputs + `flake-parts.lib.mkFlake { inherit inputs; } (import-tree ./modules)`.
 - Cada archivo bajo `modules/` (salvo rutas con `/_`) es un módulo de flake-parts importado automáticamente.
 - Cada archivo de aspecto implementa una característica y exporta módulos de nivel inferior bajo `flake.modules.nixos.<aspecto>` y/o `flake.modules.homeManager.<aspecto>`.
-- Los hosts componen aspectos por nombre en `modules/hosts/<host>.nix`.
-- `options.dendritic.hosts` (tipo `attrsOf deferredModule`) modela los hosts; `modules/hosts.nix` los mapea a `flake.nixosConfigurations`.
+- Los hosts se definen en `modules/hosts/<host>.nix` como `dendritic.hosts.<host> = hostModule` y componen aspectos por nombre importados desde `config.flake.modules.nixos.<aspecto>` y `config.flake.modules.homeManager.<aspecto>`.
+- `options.dendritic.hosts` (tipo `attrsOf deferredModule`) modela los hosts; `modules/hosts.nix` los mapea a `flake.nixosConfigurations` con `mapAttrs`. No existe un registro paralelo `flake.modules.nixos.<host>`: `dendritic.hosts` es la única fuente de verdad de los hosts.
 - No se usa `specialArgs`: los valores compartidos salen de `options.dendritic.*` (`userName`, `userDescription`, `sshAuthorizedKeys`) o de `let` bindings.
 - Importar un aspecto = habilitar la característica; los aspectos no usan `mkEnableOption`.
 
@@ -32,16 +32,19 @@ flake.nix
 
 ```mermaid
 flowchart TD
-  F["flake.nix"] --> IT["import-tree ./modules"]
-  IT --> H["hosts/<host>.nix"]
+  F["flake.nix"] --> IT["flake-parts.lib.mkFlake (import-tree ./modules)"]
+  IT --> O["modules/options.nix<br/>options.dendritic.{userName,userDescription,sshAuthorizedKeys,hosts}"]
+  IT --> H["modules/hosts/<host>.nix<br/>dendritic.hosts.<host> = hostModule"]
   H --> HA["_hardware/<host>.nix"]
-  H --> A["aspects/*.nix"]
+  H --> A["flake.modules.nixos.<aspecto>"]
   A --> U["user-enerby (NixOS + HM)"]
-  U --> HM["Home Manager: user-base, zsh, cli-core, ai-agents"]
-  H --> HM2["gui-apps, gaming-*, multimedia-apps, dev-*, work-apps (según host)"]
-  H --> N["flake.modules.nixos.<host>"]
-  N --> C["flake.nixosConfigurations.<host>"]
+  H --> HM["homeManager: gui-apps, gaming-*, multimedia-apps, dev-*, work-apps (según host)"]
+  H --> M["modules/hosts.nix<br/>mapAttrs config.dendritic.hosts"]
+  O --> M
+  M --> C["flake.nixosConfigurations.<host>"]
 ```
+
+Los aspectos (NixOS y Home Manager) viven en `flake.modules.nixos.<aspecto>` y `flake.modules.homeManager.<aspecto>` y los hosts los importan por nombre; los hosts en sí sólo se registran en `dendritic.hosts.<host>` y se materializan en `flake.nixosConfigurations.<host>` mediante `modules/hosts.nix`.
 
 ## Convenciones de archivos
 
