@@ -6,9 +6,11 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 |---|---|---|---|---|---|
 | `enerbypc` | Daily PC personal: ocio, multimedia, navegador personal, gaming, compras, sin desarrollo pesado | COSMIC DE | LAN doméstica (sin Tailscale) | `base`, `filesystem-btrfs`, `power-hibernation`, `network-manager`, `desktop-cosmic`, `audio-pipewire`, `firefox`, `thunderbird`, `printing`, `openssh`, `gaming-steam`, `gaming-geforcenow`, `multimedia-obs`, `user-enerby` | `gui-apps`, `gaming-mangohud`, `gaming-apps`, `multimedia-apps` |
 | `enerbydev` | Dev Lab / Daily Hybrid: I+D, diseño, programación, arquitectura e ingeniería IT | COSMIC DE | LAN / VPN Tailscale | `base`, `filesystem-btrfs`, `power-hibernation`, `network-manager`, `tailscale`, `desktop-cosmic`, `audio-pipewire`, `firefox`, `printing`, `openssh`, `dev-rust`, `dev-node`, `dev-dotnet`, `dev-java`, `dev-python`, `dev-c`, `dev-infra`, `dev-infra-packages`, `dev-databases`, `dev-architecture`, `user-enerby` | `gui-apps`, `dev-design-apps`, `dev-cli` |
-| `enerbywork` | Workstation de producción / cliente: sólo trabajo y productividad IT, ligera, hardened, secretos aislados | COSMIC DE | LAN / VPN estricta (SSH sólo Tailscale, firewall default-deny) | `base`, `filesystem-btrfs`, `power-hibernation`, `network-manager`, `tailscale`, `desktop-cosmic`, `audio-pipewire`, `printing`, `openssh`, `work-browser`, `thunderbird`, `hardening-workstation`, `secrets-sops`, `user-enerby` | `gui-apps`, `work-apps` |
+| `enerbywork` | Workstation de producción / cliente: sólo trabajo y productividad IT, ligera, hardened, secretos aislados | COSMIC DE | LAN / VPN estricta (SSH sólo Tailscale, firewall default-deny, mDNS/Avahi desactivado) | `base`, `filesystem-btrfs`, `power-hibernation`, `network-manager`, `tailscale`, `desktop-cosmic`, `audio-pipewire`, `printing`, `openssh`, `work-browser`, `thunderbird`, `hardening-workstation`, `secrets-sops`, `user-enerby` | `gui-apps`, `work-apps` |
 | `enerbyserver` | Servidor interno homelab: monitoreo, NAS, caché binaria, CI local; cero puertos a internet | Headless | LAN (`lan0` lógica) / Tailscale | `base`, `filesystem-btrfs`, `power-hibernation`, `tailscale`, `openssh`, `server-monitoring`, `server-nas`, `server-cache`, `server-ci`, `server-secrets`, `user-enerby` | Ninguno extra |
 | `enerbyservice` | VPS / edge público: productos, APIs y sitios web; Dokploy + Traefik | Headless | IP pública: firewall 22/80/443 + Tailscale | `base`, `tailscale`, `openssh`, `edge-dokploy`, `hardening-edge`, `secrets-sops`, `user-enerby` | Ninguno extra |
+
+**Firewall y mDNS/Avahi**: en `enerbywork` el firewall es default-deny y no abre ningún puerto TCP/UDP en LAN/WAN; Avahi/mDNS está desactivado (`services.avahi.enable = false`, `openFirewall = false`) y SSH sólo entra por `tailscale0`. En `enerbypc` y `enerbydev` (perfil doméstico/dev) COSMIC habilita Avahi y se mantiene `services.avahi.openFirewall = true` (UDP/5353 en LAN) para el descubrimiento mDNS de dispositivos.
 
 ## Detalle por host
 
@@ -21,6 +23,7 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Personal**: Firefox, Thunderbird, COSMIC, impresión CUPS.
 - **No incluye**: toolchains de desarrollo, Docker/Podman/libvirt, Tailscale, secretos sops, GNOME/GDM.
 - SSH: puerto 22 abierto en LAN doméstica, sólo por llave.
+- **mDNS/Avahi**: COSMIC habilita Avahi; se mantiene `services.avahi.openFirewall = true` (UDP/5353 abierto en la LAN doméstica) para descubrimiento mDNS de dispositivos.
 
 ### `enerbydev`
 
@@ -37,12 +40,13 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Git/GitHub**: `git` configurado vía Home Manager (`user.name = "Rene Mendoza"`, `user.email = "admin@enerby.dev"`, `init.defaultBranch = "main"`), `gh` vía `programs.gh.enable` (con credential helper de Git y `git_protocol = "ssh"`), y **worktrunk (`wt`)** vía `programs.worktrunk` 0.83.0 con integración zsh y Claude Code (hooks de worktree, seguimiento de actividad, statusline y skill `/wt-switch-create`).
 - **Almacenamiento**: Btrfs + swap LUKS + hibernación (`boot.resumeDevice` configurado en `_hardware/enerbydev.nix` local; plantilla pública equivalente).
 - Red: Tailscale + SSH 22 en LAN.
+- **mDNS/Avahi**: COSMIC habilita Avahi con `services.avahi.openFirewall = true` (UDP/5353 abierto en LAN) para descubrimiento mDNS de dispositivos; `tailscale0` es interfaz trusted.
 
 ### `enerbywork`
 
 - **Sólo productividad**: Firefox ESR con políticas (telemetría/pocket/password manager desactivados), Thunderbird, LibreOffice, KeePassXC, COSMIC, audio, impresión, SSH.
 - **Sin toolchains de desarrollo, gaming, multimedia ni Docker/libvirt** (decisión `classify`: `work_toolchains = sin_toolchains`, 0.97). El desarrollo se hace en `enerbydev`.
-- **Hardening**: firewall default-deny y sin puertos abiertos (SSH sólo por `tailscale0`), SSH por llave, `fail2ban`, AppArmor + `apparmor-profiles`, `auditd`, sysctl hardened.
+- **Hardening**: firewall default-deny y sin puertos TCP/UDP abiertos en LAN/WAN (SSH sólo por `tailscale0`), mDNS/Avahi desactivado (`services.avahi.enable = false`, `openFirewall = false`), SSH por llave, `fail2ban`, AppArmor + `apparmor-profiles`, `auditd`, sysctl hardened.
 - **Secretos aislados**: `sops-nix` configurado con clave age propia de `enerbywork` (`/var/lib/sops-nix/key.txt`); todavía sin secretos declarados. Se añadirán en `secrets/work/` con `sops` cuando se necesiten.
 - **Almacenamiento**: Btrfs + swap LUKS + hibernación (`filesystem-btrfs`, `power-hibernation`); plantilla pública en `modules/_hardware/enerbywork.nix`.
 

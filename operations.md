@@ -41,7 +41,8 @@ tailscale status
 ```
 
 - `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice`: `services.tailscale.enable = true` y `networking.firewall.trustedInterfaces = [ "tailscale0" ]`.
-- `enerbywork`: firewall default-deny sin puertos abiertos; SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
+- `enerbypc` y `enerbydev`: perfil doméstico/dev; se mantiene Avahi/mDNS de COSMIC con `services.avahi.openFirewall = true` (UDP/5353 abierto en LAN) para descubrimiento de dispositivos.
+- `enerbywork`: firewall default-deny sin puertos abiertos TCP/UDP; Avahi/mDNS desactivado (`services.avahi.enable = false`, `openFirewall = false`); SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
 - `enerbyserver`: sólo `tailscale0` y la interfaz lógica `lan0` (ajustar nombre real de NIC en `hosts/enerbyserver.nix` y subred NFS en `server-nas.nix`).
 - `enerbyservice`: público 22/80/443 TCP + 443 UDP; `tailscale0` trusted para administración.
 
