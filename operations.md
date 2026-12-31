@@ -18,13 +18,16 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 - `scripts/use-local-hardware.sh` valida que `<host>` exista en `nixosConfigurations` del flake (sin lista hardcodeada), comprueba que el origen parezca una configuración de hardware NixOS (`fileSystems` o `boot`), copia a `modules/_hardware/<host>.nix`, ejecuta `git update-index --skip-worktree` y verifica que `git ls-files -v` muestre la marca `S`.
 - **UUIDs reales**: el script rechaza orígenes con UUIDs reales (distintos del UUID cero) salvo que se pase `--allow-real-hardware`. Ese flag confirma que el hardware es local y **no se commiteará**; no ejecutes `git add -f` sobre `modules/_hardware/<host>.nix`. El CI inspecciona el contenido del índice git de `modules/_hardware/*.nix` (`scripts/ci/check-tracked-hardware.sh`) y falla si hay UUIDs reales stageados, pero no rompe con el hardware local en `skip-worktree`.
 - **Hibernación**: `nixos-generate-config` no garantiza `boot.resumeDevice`. El script imprime un `WARNING` si el origen tiene `swapDevices` no vacío o `fsType = "btrfs"` sin `boot.resumeDevice`; añade el mapper de swap y, para swapfile Btrfs, `resume_offset` en `boot.kernelParams`. Ver [storage-hibernation.md](storage-hibernation.md).
-- **`skip-worktree` y actualizaciones**: el índice git conserva la plantilla pública, pero el estado es local. Antes de `git pull`, `git merge`, `git checkout` o `git reset` que toquen `modules/_hardware/`, respalda el hardware real fuera del repo y restáuralo después:
+- **`skip-worktree` y actualizaciones**: el índice git conserva la plantilla pública, pero el estado es local. Antes de `git pull` o `git merge` que toquen `modules/_hardware/`, respalda el hardware real fuera del repo, desmarca `skip-worktree`, restaura el placeholder del índice y, después del pull, vuelve a instalar el hardware local:
   ```bash
-  cp /etc/nixos/modules/_hardware/<host>.nix /ruta/segura/hardware-<host>.local.nix
-  cd /etc/nixos && git pull
+  cp modules/_hardware/<host>.nix /ruta/segura/hardware-<host>.local.nix
+  git update-index --no-skip-worktree modules/_hardware/<host>.nix
+  git checkout -- modules/_hardware/<host>.nix   # o: git stash push -- modules/_hardware/<host>.nix
+  git pull
   ./scripts/use-local-hardware.sh --allow-real-hardware <host> /ruta/segura/hardware-<host>.local.nix
   git ls-files -v modules/_hardware/<host>.nix   # debe empezar por S
   ```
+  Sin `--no-skip-worktree` y la restauración del placeholder, `git pull`/`merge` puede abortar con “Los cambios locales … serán sobrescritos”. El hardware real se restaura **después** del pull con el script; no ejecutes `git add -f` sobre `modules/_hardware/<host>.nix`.
 - Para volver a la plantilla pública: respalda primero el hardware real, ejecuta `git update-index --no-skip-worktree modules/_hardware/<host>.nix` y `git checkout -- modules/_hardware/<host>.nix`.
 - Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev` de la VM actual, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
 - Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen **Btrfs + swap LUKS + hibernación** (`boot.resumeDevice`); ajustar los mapper reales (`/dev/mapper/luks-...`) y conservar `boot.resumeDevice`. Ver [storage-hibernation.md](storage-hibernation.md). La plantilla de `enerbyservice` usa ext4 sin hibernación por defecto.
