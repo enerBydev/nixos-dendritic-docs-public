@@ -224,11 +224,11 @@ flatpak remotes --show-details
 ```
 
 - Iniciar sesión con la cuenta NVIDIA dentro de la app. GeForceNOW no está en nixpkgs; el Flatpak oficial es la vía soportada por NVIDIA. No se habilita `uninstallUnmanaged`, así que las apps Flatpak instaladas manualmente se conservan (las no gestionadas no se tocan).
-- Requiere COSMIC/Wayland con XWayland y aceleración gráfica; el cliente es unfree pero se distribuye fuera del store de Nix, por lo que `allowUnfree` no aplica a esta app. La GPU/driver VA-API se elige al provisionar según el hardware: ver [GPU y VA-API en enerbypc](#gpu-y-va-api-en-enerbypc).
+- Requiere COSMIC/Wayland con XWayland y aceleración gráfica; el cliente es unfree pero se distribuye fuera del store de Nix, por lo que `allowUnfree` no aplica a esta app. La GPU/driver VA-API se elige al provisionar según el hardware: ver [GPU y VA-API en enerbypc](#8-gpu-y-va-api-en-enerbypc).
 
 ## 8. GPU y VA-API en `enerbypc`
 
-La plantilla `modules/_hardware/enerbypc.nix` **no fija driver GPU ni paquetes VA-API** porque la GPU real aún no se conoce: por defecto `services.xserver.videoDrivers` queda en `["modesetting", "fbdev"]` y `hardware.graphics.enable = true` (activado por Steam) aporta Mesa/RADV para lo básico en AMD/Intel. NVIDIA requiere el driver propietario y, opcionalmente, `nvidia-vaapi-driver`.
+La plantilla `modules/_hardware/enerbypc.nix` **no fija driver GPU ni paquetes VA-API** porque la GPU real aún no se conoce: por defecto `services.xserver.videoDrivers` queda en `["modesetting", "fbdev"]` y `hardware.graphics.enable = true` (activado por Steam) aporta Mesa/RADV para lo básico en AMD/Intel. NVIDIA requiere el driver propietario; `hardware.nvidia.videoAcceleration` (activo por defecto) añade `pkgs.nvidia-vaapi-driver` para VA-API.
 
 1. Detecta la GPU en el host provisionado:
 
@@ -241,15 +241,20 @@ lspci -k | grep -A3 -E 'VGA|3D'
 - **NVIDIA propietario** (requiere unfree; `base` ya habilita `nixpkgs.config.allowUnfree = true`):
   ```nix
   services.xserver.videoDrivers = [ "nvidia" ];
-  hardware.nvidia.modesetting.enable = true;
-  hardware.nvidia.open = true; # módulo abierto (Turing+); false para propietario clásico
-  hardware.graphics.extraPackages = [ pkgs.nvidia-vaapi-driver ];
+  # Obligatorio con drivers >= 560: true para Turing+ (RTX/GTX 16xx), false para anteriores.
+  hardware.nvidia.open = true;
+  # `hardware.nvidia.videoAcceleration` está activo por defecto y ya añade
+  # `pkgs.nvidia-vaapi-driver` a `hardware.graphics.extraPackages`; no lo dupliques.
+  # Si lo desactivas, añádelo explícitamente:
+  # hardware.nvidia.videoAcceleration = false;
+  # hardware.graphics.extraPackages = [ pkgs.nvidia-vaapi-driver ];
   ```
+  Con el paquete NVIDIA por defecto (>= 535), `hardware.nvidia.modesetting.enable` ya es `true`; no hace falta fijarlo salvo con drivers más antiguos o configuraciones SLI.
 - **AMD** (Mesa/RADV ya cubre OpenGL/Vulkan; añade libva/VDPAU si lo necesitas):
   ```nix
   hardware.graphics.extraPackages = with pkgs; [
     libva
-    libva-vdpau-driver # antiguo alias pkgs.vaapiVdpau
+    libva-vdpau-driver
     libvdpau-va-gl
   ];
   ```
@@ -262,7 +267,7 @@ lspci -k | grep -A3 -E 'VGA|3D'
   ];
   ```
 
-Paquetes y opciones verificados en el nixpkgs fijado: `nvidia-vaapi-driver` 0.0.18, `intel-media-driver` 26.3.5, `libva` 2.24.1, `libva-vdpau-driver` 0.7.4, `libvdpau-va-gl` 0.4.2, `libva-utils` 2.24.0, `vulkan-tools` 1.4.363.0, `mesa-demos` 9.0.0; opciones `hardware.nvidia.modesetting.enable`, `hardware.nvidia.open` y `hardware.graphics.extraPackages`.
+Paquetes y opciones verificados en el nixpkgs fijado: `nvidia-vaapi-driver` 0.0.18, `intel-media-driver` 26.3.5, `libva` 2.24.1, `libva-vdpau-driver` 0.7.4, `libvdpau-va-gl` 0.4.2-unstable-2025-05-18, `libva-utils` 2.24.0, `vulkan-tools` 1.4.363.0, `mesa-demos` 9.0.0; opciones `hardware.nvidia.modesetting.enable`, `hardware.nvidia.open`, `hardware.nvidia.videoAcceleration` y `hardware.graphics.extraPackages`.
 
 3. Rebuild y verifica según la GPU:
 
