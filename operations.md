@@ -5,7 +5,9 @@
 ```bash
 # En la máquina destino, con NixOS ISO/minimal:
 nixos-generate-config --show-hardware-config | sudo tee /mnt/etc/nixos/hardware-configuration.nix
-# Copiar el repo (o git clone) en /etc/nixos y revisar el archivo generado.
+# Copiar el repo (o git clone) en /etc/nixos y fusionar el hardware generado
+# con modules/_hardware/<host>.nix; no sustituyas la plantilla sin revisar
+# boot.initrd.luks.devices, swapDevices y boot.resumeDevice (ver más abajo).
 # Instalarlo como hardware local (valida host contra el flake, avisa si falta
 # boot.resumeDevice y marca skip-worktree):
 ./scripts/use-local-hardware.sh <host> hardware-configuration.nix
@@ -17,7 +19,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 
 - `scripts/use-local-hardware.sh` valida que `<host>` exista en `nixosConfigurations` del flake (sin lista hardcodeada), comprueba que el origen parezca una configuración de hardware NixOS (`fileSystems` o `boot`), copia a `modules/_hardware/<host>.nix`, ejecuta `git update-index --skip-worktree` y verifica que `git ls-files -v` muestre la marca `S`.
 - **UUIDs reales**: el script rechaza orígenes con UUIDs reales (distintos del UUID cero) salvo que se pase `--allow-real-hardware`. Ese flag confirma que el hardware es local y **no se commiteará**; no ejecutes `git add -f` sobre `modules/_hardware/<host>.nix`. El CI inspecciona el contenido del índice git de `modules/_hardware/*.nix` (`scripts/ci/check-tracked-hardware.sh`) y falla si hay UUIDs reales stageados, pero no rompe con el hardware local en `skip-worktree`.
-- **Hibernación**: `nixos-generate-config` no garantiza `boot.resumeDevice`. El script imprime un `WARNING` si el origen tiene `swapDevices` no vacío o `fsType = "btrfs"` sin `boot.resumeDevice`; añade el mapper de swap y, para swapfile Btrfs, `resume_offset` en `boot.kernelParams`. Ver [storage-hibernation.md](storage-hibernation.md).
+- **Hibernación**: `nixos-generate-config` no genera `boot.resumeDevice` (y no detecta el swap LUKS para reanudar). El script imprime un `WARNING` si el origen tiene `swapDevices` no vacío o `fsType = "btrfs"` sin `boot.resumeDevice`; añade el mapper de swap y, para swapfile Btrfs, `resume_offset` en `boot.kernelParams`. Al fusionar, conserva también los `boot.initrd.luks.devices` generados. Ver [storage-hibernation.md](storage-hibernation.md) y la sección siguiente.
 - **`skip-worktree` y actualizaciones**: el índice git conserva la plantilla pública, pero el estado es local. Antes de `git pull` o `git merge` que toquen `modules/_hardware/`, respalda el hardware real fuera del repo, desmarca `skip-worktree`, restaura el placeholder del índice y, después del pull, vuelve a instalar el hardware local:
   ```bash
   cp modules/_hardware/<host>.nix /ruta/segura/hardware-<host>.local.nix
@@ -30,7 +32,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
   Sin `--no-skip-worktree` y la restauración del placeholder, `git pull`/`merge` puede abortar con “Los cambios locales … serán sobrescritos”. El hardware real se restaura **después** del pull con el script; no ejecutes `git add -f` sobre `modules/_hardware/<host>.nix`.
 - Para volver a la plantilla pública: respalda primero el hardware real, ejecuta `git update-index --no-skip-worktree modules/_hardware/<host>.nix` y `git checkout -- modules/_hardware/<host>.nix`.
 - Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev`, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
-- Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen **Btrfs + swap LUKS + hibernación** (`boot.resumeDevice`); ajustar los mapper reales (`/dev/mapper/luks-...`) y conservar `boot.resumeDevice`. Ver [storage-hibernation.md](storage-hibernation.md). La plantilla de `enerbyservice` usa ext4 sin hibernación por defecto.
+- Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen **Btrfs + swap LUKS + hibernación** (`boot.resumeDevice`); ajustar los mapper reales (`/dev/mapper/luks-...`) y conservar `boot.resumeDevice`. Mientras sigan los placeholders `/dev/mapper/luks-root`/`/dev/mapper/luks-swap` y `boot.initrd.luks.devices` vacío, el aspecto `power-hibernation` emite `warnings` de evaluación (no bloqueantes); desaparecen al fijar los mappers reales y los dispositivos LUKS del initrd. Ver [storage-hibernation.md](storage-hibernation.md). La plantilla de `enerbyservice` usa ext4 sin hibernación por defecto.
 - **Interfaz LAN de `enerbyserver`**: el host y los aspectos `server-*` abren sus puertos en `networking.firewall.interfaces.<lanInterface>` usando la opción de flake-parts `dendritic.lanInterface` (`modules/options.nix`), cuyo default `"lan0"` es un **placeholder lógico** para que la plantilla pública evalúe sin hardware real. La opción no crea ni renombra la interfaz. Al provisionar, identifica la NIC real con `ip -br link` (p. ej. `enp1s0`) y añádela al attrset que devuelve `modules/hosts/enerbyserver.nix`:
   ```nix
   {
@@ -40,6 +42,44 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
   ```
   Mientras siga `"lan0"`, la evaluación de `enerbyserver` emite un `warning` recordando sustituirlo (no es una assertion: la plantilla pública sigue evaluando). El check `scripts/ci/check-lan-interface.sh` verifica que no hay referencias hardcodeadas a `interfaces.lan0`, que la clave de `networking.firewall.interfaces` coincide con la opción y que cambiar la opción mueve las reglas conservando los puertos. Ver [hosts.md](hosts.md).
 - El repo incluye por defecto una clave pública SSH (`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRwndEdRRcV8IFhMGGFaU/mbRH2QHTdgdZKqdJY9yFO enerby@nixos-dendritic`); la privada está en `~/.ssh/id_ed25519` de la máquina de administración (fuera del repo). Sustituirla por la clave propia al clonar. `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
+
+### Fusionar LUKS, swap y `boot.resumeDevice` al provisionar
+
+`nixos-generate-config --show-hardware-config` **no genera `boot.resumeDevice`** y no detecta la swap LUKS para reanudar: para los filesystems montados sobre LUKS sí emite `boot.initrd.luks.devices`, pero `swapDevices` sale de `/proc/swaps` y la hibernación queda sin configurar. Copiar el archivo generado sobre la plantilla sin fusionar deja `boot.resumeDevice = ""`, y la aserción de `power-hibernation` falla en evaluación.
+
+En los hosts Btrfs con swap en partición LUKS (`enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver`), fusiona explícitamente estos bloques en `modules/_hardware/<host>.nix` (conservando lo generado y sustituyendo los placeholders por los valores reales del host, sin commitearlos):
+
+```nix
+# Dispositivos LUKS que debe desbloquear el initrd (generados por
+# nixos-generate-config para /, /home y /nix; añade la swap si falta).
+boot.initrd.luks.devices."luks-<uuid-root>" = {
+  device = "/dev/disk/by-uuid/<uuid-root>";
+};
+boot.initrd.luks.devices."luks-<uuid-swap>" = {
+  device = "/dev/disk/by-uuid/<uuid-swap>";
+  keyFile = "/boot/crypto_keyfile.bin"; # si se usa keyfile para desbloquear
+};
+
+swapDevices = [
+  { device = "/dev/mapper/luks-<uuid-swap>"; }
+];
+
+# Mismo mapper que swapDevices (y que /etc/fstab); NixOS añade `resume=` solo.
+boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
+```
+
+- Ajusta `fileSystems.*.device`, `swapDevices` y `boot.resumeDevice` a los **mappers reales** (`ls -l /dev/mapper/`); el nombre de cada entrada de `boot.initrd.luks.devices` debe coincidir con el mapper que referencian `fileSystems`/`swapDevices`.
+- Comprueba la fusión antes de instalar o cambiar:
+  ```bash
+  nix eval --json .#nixosConfigurations.<host>.config --apply 'c: {
+    resume = c.boot.resumeDevice;
+    luks = builtins.attrNames c.boot.initrd.luks.devices;
+    swap = map (s: s.device) c.swapDevices;
+  }'
+  ```
+  No deben aparecer los `warnings` de placeholder (`luks-swap`) ni de `boot.initrd.luks.devices` vacío de `power-hibernation`.
+- Tras arrancar, verifica `swapon --show` y que `/proc/cmdline` contenga `resume=<mapper>` (`cat /proc/cmdline | tr ' ' '\n' | grep '^resume='`); `swapon --show` muestra el dispositivo de bloque subyacente y el mapper es su symlink en `/dev/mapper/`.
+- Si el host no usa LUKS o no tiene swap (p. ej. `enerbyservice` ext4), adapta la plantilla a ese esquema, no importes `power-hibernation` y deja `swapDevices = [ ];` sin `boot.resumeDevice`; si usa swapfile Btrfs, sigue [storage-hibernation.md](storage-hibernation.md) y añade `resume_offset` en `boot.kernelParams`.
 
 ### Bootstrap de contraseña de enerby
 
@@ -217,7 +257,7 @@ cat /proc/cmdline | tr ' ' '\n' | grep -E '^resume'
 sudo systemctl hibernate
 ```
 
-- `boot.resumeDevice` se define en `modules/_hardware/<host>.nix`; el aspecto `power-hibernation` falla en evaluación si falta.
+- `boot.resumeDevice` se define en `modules/_hardware/<host>.nix`; el aspecto `power-hibernation` falla en evaluación si falta y emite `warnings` no bloqueantes si aún usa el placeholder `/dev/mapper/luks-swap` o si `boot.initrd.luks.devices` está vacío con un mapper LUKS. Ver la [fusión LUKS/swap al provisionar](#fusionar-luks-swap-y-bootresumedevice-al-provisionar).
 - Swap en partición LUKS: `boot.resumeDevice = "/dev/mapper/luks-<swap>"` (igual que `/etc/fstab`).
 - Swapfile Btrfs: `swapDevices = [ { device = "/swap/swapfile"; size = 16384; } ];`, `boot.resumeDevice = "/dev/mapper/luks-<root>"`, y `boot.kernelParams = [ "resume_offset=<n>" ]` con `n = btrfs inspect-internal map-swapfile -r /swap/swapfile`.
 - `services.btrfs.autoScrub` ejecuta scrub mensual; `btrfs filesystem usage /` y `btrfs subvolume list /` para inspección.

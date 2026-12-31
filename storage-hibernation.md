@@ -10,7 +10,8 @@
 | `enerbyserver` | Btrfs (subvolúmenes) | Partición LUKS (o swapfile Btrfs) | Configurada pero opcional | `filesystem-btrfs`, `power-hibernation` |
 | `enerbyservice` | ext4 (plantilla VPS) | — | No por defecto (VPS edge) | — |
 
-- Las plantillas públicas de `modules/_hardware/*.nix` usan dispositivos placeholder (`/dev/mapper/luks-root`, `/dev/mapper/luks-swap`) y no contienen UUIDs reales. Al provisionar, se reemplazan por la salida de `nixos-generate-config --show-hardware-config`, ajustando los mapper reales.
+- Las plantillas públicas de `modules/_hardware/*.nix` usan dispositivos placeholder (`/dev/mapper/luks-root`, `/dev/mapper/luks-swap`) y no contienen UUIDs reales. Al provisionar, se reemplazan por la salida de `nixos-generate-config --show-hardware-config`, pero **hay que fusionar, no copiar sin revisar**: el generador emite `boot.initrd.luks.devices` para los filesystems sobre LUKS, mientras que **no genera `boot.resumeDevice`** ni detecta la swap LUKS para reanudar. Conserva/añade `boot.initrd.luks.devices`, fusiona `swapDevices` y fija `boot.resumeDevice` y los mappers reales explícitamente; el procedimiento y el bloque de ejemplo están en el [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar).
+- Mientras una plantilla conserve los placeholders `/dev/mapper/luks-root`/`/dev/mapper/luks-swap` o `boot.initrd.luks.devices` vacío apuntando a un mapper LUKS, `power-hibernation` emite `warnings` de evaluación no bloqueantes recordando sustituirlos y fusionar el initrd; desaparecen con los mappers y dispositivos reales.
 - Los datos concretos de hardware de cada máquina (UUIDs de mapper, tamaños de swap/RAM, rutas de keyfile) se mantienen fuera de la documentación pública: el checkout local de `enerbydev` usa `modules/_hardware/enerbydev.nix` con `git update-index --skip-worktree`, y los detalles reales viven en `docs/internal`. En público, `boot.resumeDevice` se documenta con el placeholder `/dev/mapper/luks-<uuid-swap>`.
 - `enerbyservice` es un VPS edge público: la plantilla usa ext4 sin swap/hibernación porque los proveedores no suelen soportar S4 y un servicio expuesto no debe hibernar. Si el proveedor lo permite, se puede adaptar su `_hardware/enerbyservice.nix` e importar los aspectos.
 
@@ -29,7 +30,7 @@ El módulo de NixOS añade `btrfs-progs` y los módulos necesarios en initrd; `a
 
 ### `power-hibernation.nix`
 
-- Comprueba en evaluación que `boot.resumeDevice != ""`; si falta, el eval falla con un mensaje indicando que se configure en `modules/_hardware/<host>.nix`.
+- Comprueba en evaluación que `boot.resumeDevice != ""`; si falta, el eval falla con un mensaje indicando que se configure en `modules/_hardware/<host>.nix`. Si `boot.resumeDevice` conserva el placeholder `/dev/mapper/luks-swap` o `boot.initrd.luks.devices` está vacío con un mapper LUKS, emite `warnings` no bloqueantes (las plantillas públicas siguen evaluando; al provisionar deben desaparecer con los mappers reales).
 - **NixOS 26.11**: el initrd scripted fue eliminado y `boot.initrd.systemd.enable` ya no existe; el initrd systemd es obligatorio. NixOS añade automáticamente `resume=${boot.resumeDevice}` a `boot.kernelParams` (en `nixos/modules/system/boot/systemd/initrd.nix`), por lo que no hay que escribir `resume=` manualmente.
 - No se debe usar `randomEncryption` en la swap si se quiere hibernar: la clave aleatoria cambia en cada arranque y la imagen no se podría reanudar.
 
@@ -45,7 +46,7 @@ swapDevices = [
 boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 ```
 
-- El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; `swapon --show` muestra el dispositivo de bloque subyacente, del que el mapper es symlink). En initrd, NixOS desbloquea el LUKS con el keyfile configurado (`boot.initrd.luks.devices.<nombre>.keyFile`) antes de reanudar.
+- El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; `swapon --show` muestra el dispositivo de bloque subyacente, del que el mapper es symlink). En initrd, NixOS desbloquea el LUKS con el keyfile configurado (`boot.initrd.luks.devices.<nombre>.keyFile`) antes de reanudar, por lo que debes definir también las entradas reales de `boot.initrd.luks.devices` (`device = "/dev/disk/by-uuid/<uuid-swap>"`, `keyFile = ...`) al provisionar; `nixos-generate-config` no las detecta para la swap LUKS ni genera `boot.resumeDevice` (ver [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar)).
 - La swap cifrada con LUKS protege la imagen de hibernación en disco.
 - Tamaño recomendado: al menos la RAM instalada (la imagen se comprime, pero conviene margen).
 - Verificar tras el `switch`:
