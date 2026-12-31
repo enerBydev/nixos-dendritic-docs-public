@@ -65,6 +65,8 @@ El servicio `flatpak-managed-install` instala remotos y apps en activación; `fl
 
 **Decisión (`classify` Call A, 0.81 vs 0.07):** el usuario dijo "todos absolutamente todos", pero `enerbyserver` y `enerbyservice` son headless. Se cumple con CLI/IA/zsh en los cinco y Sublime/Obsidian en los tres desktops. Si se quisiera el literal, bastaría añadir `gui-apps` a los imports HM de server/service, con el coste de cierre/superficie correspondiente.
 
+**Perfil GUI de `enerbywork` (issue #25, F-13):** `enerbywork` mantiene `gui-apps` (Sublime Text 4 + Obsidian, unfree) además de `work-apps` (LibreOffice + KeePassXC). El trade-off frente a un perfil estrictamente ofimático es un closure mayor, más superficie de ataque y más carga de actualizaciones; la decisión se mantiene alineada con el requisito de GUI de escritorio en los 3 hosts COSMIC (`enerbypc`, `enerbydev`, `enerbywork`). Si el requisito cambiara a sólo ofimática estricta, bastaría retirar `gui-apps` de los imports HM de `enerbywork` sin tocar `work-apps`.
+
 ## Bienvenida SSH dinámica
 
 Implementación en `modules/_lib/mk-ssh-welcome.nix` + `modules/aspects/home/zsh.nix`:
