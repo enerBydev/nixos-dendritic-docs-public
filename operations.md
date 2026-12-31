@@ -224,9 +224,61 @@ flatpak remotes --show-details
 ```
 
 - Iniciar sesión con la cuenta NVIDIA dentro de la app. GeForceNOW no está en nixpkgs; el Flatpak oficial es la vía soportada por NVIDIA. No se habilita `uninstallUnmanaged`, así que las apps Flatpak instaladas manualmente se conservan (las no gestionadas no se tocan).
-- Requiere COSMIC/Wayland con XWayland y aceleración gráfica; el cliente es unfree pero se distribuye fuera del store de Nix, por lo que `allowUnfree` no aplica a esta app.
+- Requiere COSMIC/Wayland con XWayland y aceleración gráfica; el cliente es unfree pero se distribuye fuera del store de Nix, por lo que `allowUnfree` no aplica a esta app. La GPU/driver VA-API se elige al provisionar según el hardware: ver [GPU y VA-API en enerbypc](#gpu-y-va-api-en-enerbypc).
 
-## 8. `enerbydev`: git, GitHub y worktrunk (`wt`)
+## 8. GPU y VA-API en `enerbypc`
+
+La plantilla `modules/_hardware/enerbypc.nix` **no fija driver GPU ni paquetes VA-API** porque la GPU real aún no se conoce: por defecto `services.xserver.videoDrivers` queda en `["modesetting", "fbdev"]` y `hardware.graphics.enable = true` (activado por Steam) aporta Mesa/RADV para lo básico en AMD/Intel. NVIDIA requiere el driver propietario y, opcionalmente, `nvidia-vaapi-driver`.
+
+1. Detecta la GPU en el host provisionado:
+
+```bash
+lspci -k | grep -A3 -E 'VGA|3D'
+```
+
+2. Descomenta **un solo** bloque en `modules/_hardware/enerbypc.nix` (si usas `extraPackages`, añade `pkgs` a los argumentos del módulo, `{ pkgs, ... }:`):
+
+- **NVIDIA propietario** (requiere unfree; `base` ya habilita `nixpkgs.config.allowUnfree = true`):
+  ```nix
+  services.xserver.videoDrivers = [ "nvidia" ];
+  hardware.nvidia.modesetting.enable = true;
+  hardware.nvidia.open = true; # módulo abierto (Turing+); false para propietario clásico
+  hardware.graphics.extraPackages = [ pkgs.nvidia-vaapi-driver ];
+  ```
+- **AMD** (Mesa/RADV ya cubre OpenGL/Vulkan; añade libva/VDPAU si lo necesitas):
+  ```nix
+  hardware.graphics.extraPackages = with pkgs; [
+    libva
+    libva-vdpau-driver # antiguo alias pkgs.vaapiVdpau
+    libvdpau-va-gl
+  ];
+  ```
+- **Intel** (Broadwell+ con `intel-media-driver`; GPUs antiguas con `intel-vaapi-driver`):
+  ```nix
+  hardware.graphics.extraPackages = with pkgs; [
+    intel-media-driver
+    libva
+    libva-utils # proporciona vainfo
+  ];
+  ```
+
+Paquetes y opciones verificados en el nixpkgs fijado: `nvidia-vaapi-driver` 0.0.18, `intel-media-driver` 26.3.5, `libva` 2.24.1, `libva-vdpau-driver` 0.7.4, `libvdpau-va-gl` 0.4.2, `libva-utils` 2.24.0, `vulkan-tools` 1.4.363.0, `mesa-demos` 9.0.0; opciones `hardware.nvidia.modesetting.enable`, `hardware.nvidia.open` y `hardware.graphics.extraPackages`.
+
+3. Rebuild y verifica según la GPU:
+
+```bash
+sudo nixos-rebuild switch --flake .#enerbypc
+nvidia-smi             # NVIDIA propietario
+vainfo                 # VA-API (libva-utils)
+vulkaninfo --summary   # Vulkan (vulkan-tools)
+glxinfo -B             # OpenGL (mesa-demos)
+flatpak run com.nvidia.geforcenow
+steam
+```
+
+Si las utilidades de verificación no están en el sistema, ejecútalas sin instalar nada permanente, por ejemplo `nix shell nixpkgs#libva-utils -c vainfo`, `nix shell nixpkgs#vulkan-tools -c vulkaninfo --summary` o `nix shell nixpkgs#mesa-demos -c glxinfo -B`.
+
+## 9. `enerbydev`: git, GitHub y worktrunk (`wt`)
 
 - **Git**: Home Manager escribe `~/.config/git/config` con `user.name = "Rene Mendoza"`, `user.email = "admin@enerby.dev"`, `init.defaultBranch = "main"`. El repo `/etc/nixos` conserva además configuración local en `.git/config` (tiene prioridad sobre la global). Comprobar:
 
@@ -255,7 +307,7 @@ wt config shell status
 
 - Para OpenCode, el plugin opcional se instala con `wt config plugins opencode install` (no está gestionado por Home Manager). `gh` y `wt` solo se instalan en `enerbydev`; en los demás hosts no aplican al perfil.
 
-## 9. Almacenamiento Btrfs, swap e hibernación
+## 10. Almacenamiento Btrfs, swap e hibernación
 
 Ver la guía detallada en [storage-hibernation.md](storage-hibernation.md). Resumen operativo:
 
