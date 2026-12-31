@@ -11,10 +11,10 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 
 - **`main`**: estable, protegida; solo merge commits desde `qa/staging`, `hotfix/*` o PR de release-please.
 - **`dev`**: integración; recibe squash merges de ramas cortas.
-- **`qa/staging`**: temporal; solo acepta PRs desde `dev`; se elimina tras promover a `main`.
+- **`qa/staging`**: temporal; solo acepta PRs desde `dev`; se elimina tras promover a `main`. Está protegida igual que `main`/`dev` salvo `allow_deletions=true`, que permite borrarla sin desactivar la protección.
 - Reglas verificadas por `scripts/ci/check-branch-policy.sh` y `.github/workflows/pr-policy.yml`.
-- `main` y `dev`: sin force-push, sin borrado, PR obligatorio, conversaciones resueltas, checks `nix-validate` y `pr-policy`, enforce_admins. Configuración reproducible con `scripts/github/configure-branch-protection.sh` (requiere `gh auth login`). El script deja `delete_branch_on_merge=false` para no borrar `dev` al mergear `dev -> qa/staging`; GitHub no permite restringir por API el método de merge por rama, así que la regla "squash a dev / merge commit a main" se revisa en cada PR. `required_approving_review_count` es 0 para un repo unipersonal; subirlo cuando haya más revisores.
-- Cada repo de documentación (`docs-public` y `docs-internal`) debe tener su propio `CODEOWNERS` y protección de rama; el `CODEOWNERS` del repo principal solo gobierna el puntero del submódulo.
+- `main`, `dev` y `qa/staging`: sin force-push, PR obligatorio, conversaciones resueltas, checks strict `nix-validate` y `pr-policy`, `enforce_admins=true`; `main` y `dev` sin borrado, `qa/staging` con `allow_deletions=true` para poder eliminarla tras promover a `main`. Configuración reproducible y verificada con `scripts/github/configure-branch-protection.sh` (requiere `gh auth login`): es idempotente, aplica settings, labels y protecciones, y falla si la API no refleja lo configurado. Con `enforce_admins=true` los pushes directos a estas ramas quedan bloqueados también para el propietario/admin; todo cambio debe entrar por PR. El script deja `delete_branch_on_merge=false` para no borrar `dev` al mergear `dev -> qa/staging`; GitHub no permite restringir por API el método de merge por rama, así que la regla "squash a dev / merge commit a main" se revisa en cada PR. `required_approving_review_count` es 0 para un repo unipersonal; subirlo cuando haya más revisores.
+- Cada repo de documentación (`docs-public` y `docs-internal`) tiene su propio `CODEOWNERS` y debe tener también protección de rama propia (pendiente, issue #39 a fecha 2026-12-31); el `CODEOWNERS` del repo principal solo gobierna el puntero del submódulo.
 
 ## Workflows
 
@@ -36,7 +36,7 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 
 ## Configuración remota
 
-Los repositorios `enerBydev/nixos-dendritic` (público), `enerBydev/nixos-dendritic-docs-public` (público) y `enerBydev/nixos-dendritic-docs-internal` (privado) ya existen en GitHub y están configurados como `origin` y submódulos. Pasos de referencia para recrear o completar la configuración:
+Los repositorios `enerBydev/nixos-dendritic` (público), `enerBydev/nixos-dendritic-docs-public` (público) y `enerBydev/nixos-dendritic-docs-internal` (privado) existen en GitHub y están configurados como `origin` y submódulos. En `enerBydev/nixos-dendritic`, las protecciones de `main`, `dev` y `qa/staging`, los labels y los settings están aplicados y verificados con `gh api` (2026-12-31 UTC); los repositorios de documentación aún no tienen protección de rama propia (issue #39). Pasos de referencia para recrear o completar la configuración:
 
 1. Crear `enerBydev/nixos-dendritic` (público, vacío), `enerBydev/nixos-dendritic-docs-public` (público) y `enerBydev/nixos-dendritic-docs-internal` (privado).
 2. En el repo principal:
@@ -44,12 +44,23 @@ Los repositorios `enerBydev/nixos-dendritic` (público), `enerBydev/nixos-dendri
    git remote add origin git@github.com:enerBydev/nixos-dendritic.git
    git push -u origin main dev qa/staging --tags
    ```
-3. Configurar protección y labels (si aún no se ha aplicado):
+3. Aplicar y verificar protección, labels y settings del repo principal (idempotente):
    ```bash
    ./scripts/github/configure-branch-protection.sh enerBydev/nixos-dendritic
    ```
+   El script crea/actualiza los labels `bug`, `triage`, `enhancement`, `host-change`, `dependencies`, `ci`, `documentation`, `security` y `release` sin borrar los existentes (auditoría/status), fija `allow_squash_merge=true`, `allow_merge_commit=true`, `allow_rebase_merge=false`, `allow_update_branch=true`, `delete_branch_on_merge=false`, `has_issues=true`, `has_projects=false`, `has_wiki=false`, y protege `main`, `dev` y `qa/staging`. Al terminar verifica settings, labels y protección de las tres ramas y termina con error si algo no coincide. **Advertencia:** con `enforce_admins=true` los pushes directos a `main`, `dev` y `qa/staging` quedan bloqueados también para el propietario/admin; los cambios deben entrar por PR con `nix-validate` y `pr-policy` verdes.
 4. Activar GitHub Actions, Issues y Security Advisories. Configurar `RELEASE_PLEASE_TOKEN` (PAT con `contents: write`, `pull-requests: write`) como secret obligatorio para que el PR de release dispare CI y el evento `release: published` dispare el back-merge (los eventos generados con `GITHUB_TOKEN` no inician workflows).
-5. En Settings → Branches, verificar las reglas creadas por el script.
+5. Verificación manual opcional con `gh api` (el script ya la realiza):
+   ```bash
+   gh api repos/enerBydev/nixos-dendritic/branches/main/protection
+   gh api repos/enerBydev/nixos-dendritic/branches/dev/protection
+   gh api repos/enerBydev/nixos-dendritic/branches/qa/staging/protection
+   gh api repos/enerBydev/nixos-dendritic/branches --paginate \
+     --jq '.[]|select(.name=="main" or .name=="dev" or .name=="qa/staging")|{name,protected}'
+   gh api repos/enerBydev/nixos-dendritic \
+     --jq '{allow_squash_merge,allow_merge_commit,allow_rebase_merge,allow_update_branch,delete_branch_on_merge,has_issues,has_projects,has_wiki}'
+   ```
+   Resultado esperado: `protected: true` en las tres ramas; `enforce_admins.enabled=true`, checks strict `["nix-validate","pr-policy"]`, `required_approving_review_count=0`, `allow_force_pushes.enabled=false`, `required_conversation_resolution.enabled=true`; `allow_deletions.enabled=false` en `main`/`dev` y `true` en `qa/staging`. `qa/staging` se elimina tras promover a `main` con `git push origin --delete qa/staging` (permitido por `allow_deletions=true`); para la siguiente QA se recrea desde `dev` (`git switch -c qa/staging dev` y `git push -u origin qa/staging`) y se reejecuta el script para garantizar su protección y verificación.
 
 ## Validación local
 
