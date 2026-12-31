@@ -33,6 +33,23 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 - Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen **Btrfs + swap LUKS + hibernación** (`boot.resumeDevice`); ajustar los mapper reales (`/dev/mapper/luks-...`) y conservar `boot.resumeDevice`. Ver [storage-hibernation.md](storage-hibernation.md). La plantilla de `enerbyservice` usa ext4 sin hibernación por defecto.
 - El repo incluye por defecto una clave pública SSH (`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRwndEdRRcV8IFhMGGFaU/mbRH2QHTdgdZKqdJY9yFO enerby@nixos-dendritic`); la privada está en `~/.ssh/id_ed25519` de la máquina de administración (fuera del repo). Sustituirla por la clave propia al clonar. `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
 
+### Bootstrap de contraseña de enerby
+
+El repositorio **no almacena contraseña ni hash en claro**: `modules/aspects/user-enerby.nix` deja `hashedPassword`/`initialPassword` sin definir y NixOS mantiene `mutableUsers = true`. En un host recién instalado `enerby` puede entrar por SSH con su llave, pero `sudo` (con `security.sudo.wheelNeedsPassword = true`) y el greeter de COSMIC no pueden autenticar hasta que exista una contraseña para el usuario.
+
+Antes del primer arranque, desde la ISO/instalador con el sistema montado en `/mnt`:
+
+```bash
+sudo nixos-enter --root /mnt -c 'passwd enerby'
+```
+
+Si el host ya está instalado y accedes a una consola/TTY como root, ejecuta `passwd enerby`.
+
+Verifica que `/etc/shadow` del sistema instalado tiene un hash para `enerby` (por ejemplo `sudo nixos-enter --root /mnt -c 'grep "^enerby:" /etc/shadow'` durante la instalación, o `sudo grep "^enerby:" /etc/shadow` en el sistema arrancado) y que `sudo`/COSMIC pueden autenticar con esa contraseña.
+
+- Se mantiene `security.sudo.wheelNeedsPassword = true`: no desactives la contraseña de `sudo`; SSH sigue permitiendo sólo autenticación por llave.
+- Opción futura recomendada para provisión 100 % desatendida: gestionar la contraseña con `sops-nix` (`hashedPasswordFile` o `initialHashedPassword`) en lugar de incrustarla en el usuario global; nunca commitear un hash o contraseña en claro.
+
 ## 2. Red y Tailscale
 
 ```bash
