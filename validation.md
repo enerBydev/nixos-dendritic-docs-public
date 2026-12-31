@@ -1,14 +1,38 @@
 # Validación y evidencias
 
-Resultados de la validación local/CI de la configuración (2026-12-30 UTC):
+La validación combina el CI remoto de GitHub Actions y su réplica local con `nix develop --command ./scripts/ci/check.sh` (el job `nix-validate` de `ci.yml` ejecuta exactamente ese comando). El CI remoto quedó **verificado el 2026-12-31 UTC** sobre `dev` en `943d50e`; `check.sh` local replica los mismos pasos.
+
+## GitHub Actions remoto (2026-12-31 UTC)
+
+Estado validado: rama `dev` en `943d50ed82a082aeb4ba6831459aa75b8b6a40ac` tras el squash merge del PR #124; `main` permanece en `f7b79aca2b0f0b433121d8dc69131948325ef800` (sin run de CI propio a esa fecha; release y back-merge quedan fuera de esta verificación). El CI público no inicializa submódulos (`docs/public` ni `docs/internal`): en particular `docs/internal` es privado y no se clona en Actions, y los runs validan el checkout público sin depender de esa documentación.
+
+| Run | Workflow / job | Evento | Rama / SHA | Conclusión | Contexto |
+|---|---|---|---|---|---|
+| [53053566491](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566491) | PR Policy / `pr-policy` | `pull_request` | `fix/issue-27-branch-protection` / `0685d56` | **success** | PR #124; check obligatorio |
+| [53053566502](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566502) | CI / `nix-validate` | `pull_request` | `fix/issue-27-branch-protection` / `0685d56` | **success** | PR #124; check obligatorio |
+| [53053878327](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053878327) | CI / `nix-validate` | `push` | `dev` / `943d50e` | **success** | Push del squash merge de PR #124; log remoto `VALIDACIÓN LOCAL COMPLETA: OK` |
+| [53047628160](https://github.com/enerBydev/nixos-dendritic/actions/runs/53047628160) | CI / `nix-validate` | `workflow_dispatch` | `dev` / `10d8195` | **success** | Primer dispatch manual tras reactivar los eventos de Actions |
+| [53052643913](https://github.com/enerBydev/nixos-dendritic/actions/runs/53052643913) | CI / `nix-validate` | `workflow_dispatch` | `fix/issue-27-branch-protection` / `dcd5254` | **success** | Dispatch manual previo al PR |
+| [53054322951](https://github.com/enerBydev/nixos-dendritic/actions/runs/53054322951) | Host Build (manual) / `build-enerbyservice` | `workflow_dispatch` (`host=enerbyservice`) | `dev` / `943d50e` | **success** | Primer run de `host-build.yml`; construye `nixos-system-enerbyservice` |
+
+Detalles verificados:
+
+- El PR #124 se mergeó con squash el 2026-12-31T23:14:07Z en `dev` `943d50e`; GitHub reporta los checks `nix-validate` y `pr-policy` en `SUCCESS`, y la protección de `main`, `dev` y `qa/staging` exige ambos checks en modo strict.
+- El run de push [53053878327](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053878327) ejecutó el checkout público sin submódulos y terminó con `VALIDACIÓN LOCAL COMPLETA: OK` (treefmt, flake check, evaluación de los 5 hosts, gitleaks con `52 commits scanned` / `no leaks found`, actionlint, yamllint, shellcheck y checks de privacidad).
+- El run de `Host Build (manual)` [53054322951](https://github.com/enerBydev/nixos-dendritic/actions/runs/53054322951) se lanzó con `gh workflow run host-build.yml --ref dev -f host=enerbyservice` y construyó `/nix/store/jjdwmfdsj9jsp15mly7z3sm90aq8819q-nixos-system-enerbyservice-26.11.20261228.c0e0185` en ~1m14s. `host-build.yml` sigue siendo manual y sólo se ejecutó remotamente para `enerbyservice`.
+- `release-please.yml` y `sync-main-to-dev.yml` no se han verificado de extremo a extremo en esta ronda: dependen del token y de la cadena de versionado/back-merge (issues #29–#32).
+
+## Ronda inicial de validación local (2026-12-30 UTC, histórica)
+
+La tabla siguiente conserva la evidencia de la ronda inicial del 2026-12-30 (entonces 59 archivos en treefmt y 9 commits escaneados por gitleaks). A 2026-12-31 el árbol tiene 63 archivos en treefmt y el historial remoto de `dev` suma 52 commits escaneados en CI; los recuentos de esta tabla corresponden a la ronda histórica.
 
 | Comprobación | Resultado |
 |---|---|
 | `nix flake check --no-build` | **all checks passed!** |
-| `nix fmt -- --ci` | 59 archivos procesados, 0 cambios |
+| `nix fmt -- --ci` | 59 archivos procesados, 0 cambios (ronda 2026-12-30; 63 archivos a 2026-12-31) |
 | Evaluación de `enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice` | `drvPath` válido en los 5 |
 | `./scripts/ci/check.sh` en `nix develop` | **VALIDACIÓN LOCAL COMPLETA: OK** (treefmt, flake check, 5 hosts, gitleaks, actionlint, yamllint, shellcheck) |
-| `gitleaks` | commits escaneados, sin fugas |
+| `gitleaks` | commits escaneados, sin fugas (9 en la ronda 2026-12-30; 52 en el run remoto de 2026-12-31 sobre `dev`) |
 | Política de ramas y títulos | 10/10 casos de topología PASS + títulos convencionales |
 | GeForceNOW en `enerbypc` | `services.flatpak.enable = true`, remotos `flathub` + `GeForceNOW`, app `com.nvidia.geforcenow` (origen `GeForceNOW`), timer semanal; `nix-flatpak` lockeado (`0265678`) |
 | worktrunk / `gh` / git en `enerbydev` | `programs.worktrunk.enable = true` (zsh + Claude Code: hooks, statusline, skill `wt-switch-create`), `programs.gh.enable = true`, `programs.claude-code.enable = true`; `worktrunk-0.83.0` construido y `wt --version` = `wt 0.83.0`; git HM con identidad declarada |
@@ -21,4 +45,11 @@ Resultados de la validación local/CI de la configuración (2026-12-30 UTC):
 
 No se construyó el cierre completo de `enerbypc` (dry-run actual: 2.7 GiB descarga / 10.9 GiB descomprimido) ni `enerbydev` (6.0 GiB / 20.3 GiB) por tamaño; ambos evalúan correctamente. No se hizo `switch` en vivo: la máquina actual permanece en la generación 5; `systemctl hibernate` y `flatpak run com.nvidia.geforcenow` quedan por probar tras el switch.
 
-Evidencia cruda y decisiones completas: repositorio privado `docs/internal` (`validation/`, `decisions/classify/`).
+## Réplica local actual (2026-12-31 UTC)
+
+- `nix fmt -- --ci`: 63 archivos procesados, 0 cambios.
+- `nix flake check --no-build`: `all checks passed!` (warning esperado `unknown flake output 'modules'`).
+- Evaluación de los 5 hosts: `drvPath` válido e idéntico a `dev` `943d50e` (sólo cambia documentación).
+- `nix develop --command ./scripts/ci/check.sh`: **VALIDACIÓN LOCAL COMPLETA: OK** (mismos pasos que el job `nix-validate` de `ci.yml`).
+
+Evidencia cruda y decisiones completas: repositorio privado `docs/internal` (`validation/`, `decisions/classify/`); los runs remotos y sus URLs son públicos en GitHub Actions.

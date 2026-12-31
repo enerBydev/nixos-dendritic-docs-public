@@ -42,4 +42,4 @@ sudo nixos-rebuild build --flake .#enerbydev
 - Cinco hosts: `enerbypc` (incluye GeForceNOW Flatpak), `enerbydev` (incluye `gh`, `worktrunk` y Btrfs+hibernación), `enerbywork`, `enerbyserver`, `enerbyservice`.
 - Almacenamiento previsto: Btrfs + swap + hibernación en los puestos y servidor interno; VPS edge con ext4 sin hibernación por defecto (ver [storage-hibernation.md](storage-hibernation.md)).
 - Un usuario interactivo: `enerby`.
-- CI local reproducible en `scripts/ci/check.sh`; workflows en `.github/workflows/`.
+- CI local reproducible en `scripts/ci/check.sh` (mismos pasos que `ci.yml`) y CI remoto verificado en GitHub Actions el 2026-12-31 UTC (ver [Validación y evidencias](validation.md#github-actions-remoto-2026-12-31-utc)); workflows en `.github/workflows/`.

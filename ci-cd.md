@@ -22,10 +22,13 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 |---|---|---|
 | `ci.yml` | push/PR a `dev`, `main`, `qa/staging`; manual | Instala Nix (DeterminateSystems/nix-installer-action v23), ejecuta `nix develop --command ./scripts/ci/check.sh`: treefmt, `nix flake check --no-build`, eval de los 5 hosts, gitleaks, actionlint, yamllint, shellcheck |
 | `pr-policy.yml` | PR a `dev`, `main`, `qa/staging` | Valida topología de ramas y título Conventional Commits |
+| `host-build.yml` | manual (`workflow_dispatch` con input `host`) | Construye el toplevel NixOS del host elegido en Ubuntu con Nix (`enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver` o `enerbyservice`) |
 | `release-please.yml` | `workflow_run` de CI exitoso en `main` | Ejecuta release-please v5.0.3 y propone PR de release/tag `vX.Y.Z` |
 | `sync-main-to-dev.yml` | release publicado o manual | Crea `sync/main-to-dev-<tag>` y PR de back-merge a `dev` |
 
 `dependabot.yml` actualiza semanalmente las GitHub Actions hacia `dev`.
+
+**Estado verificado (2026-12-31 UTC):** el CI remoto está operativo y ejecutado en `enerBydev/nixos-dendritic`. Sobre `dev` `943d50e`: push [53053878327](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053878327) (`ci.yml`/`nix-validate`, success), PR #124 con CI [53053566502](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566502) y PR Policy [53053566491](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566491) (ambos success y checks obligatorios), `workflow_dispatch` de CI [53047628160](https://github.com/enerBydev/nixos-dendritic/actions/runs/53047628160) (success) y `Host Build (manual)` [53054322951](https://github.com/enerBydev/nixos-dendritic/actions/runs/53054322951) sobre `enerbyservice` (success). `release-please.yml` y `sync-main-to-dev.yml` aún no se han verificado de extremo a extremo (issues #29–#32). Evidencia completa en [validation.md](validation.md#github-actions-remoto-2026-12-31-utc).
 
 ## Versionado
 
@@ -69,7 +72,7 @@ nix develop
 ./scripts/ci/check.sh
 ```
 
-El script ejecuta exactamente lo mismo que el CI: formato, flake check, evaluación de los 5 hosts, gitleaks, actionlint, yamllint, shellcheck y, si se definen `BASE_REF`/`HEAD_REF`/`PR_TITLE`, la política de PR.
+`scripts/ci/check.sh` replica los mismos pasos que el job `nix-validate` de `ci.yml`: formato, flake check, evaluación de los 5 hosts, gitleaks, actionlint, yamllint, shellcheck, checks de privacidad y, si se definen `BASE_REF`/`HEAD_REF`/`PR_TITLE`, la política de PR. El CI remoto está verificado en GitHub Actions (2026-12-31 UTC; ver [validation.md](validation.md#github-actions-remoto-2026-12-31-utc)); los workflows públicos no clonan `docs/internal`.
 
 ## Submódulos de documentación
 
