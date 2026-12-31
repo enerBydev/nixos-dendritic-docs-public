@@ -34,7 +34,7 @@ Construir sin activar:
 sudo nixos-rebuild build --flake .#enerbydev
 ```
 
-> **Hardware**: `modules/_hardware/*.nix` contiene plantillas públicas sin UUIDs reales. En cada máquina se reemplaza por la salida de `nixos-generate-config --show-hardware-config` (ver [operations.md](operations.md)). El repositorio público no debe contener claves privadas ni secretos; los secretos van cifrados con `sops` en `secrets/<host>/`.
+> **Hardware**: `modules/_hardware/*.nix` contiene plantillas públicas sin UUIDs reales. En cada máquina se fusiona con la salida de `nixos-generate-config --show-hardware-config`, conservando `boot.initrd.luks.devices`, `swapDevices` y `boot.resumeDevice` (ver el [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar)). El repositorio público no debe contener claves privadas ni secretos; los secretos van cifrados con `sops` en `secrets/<host>/`.
 
 ## Estado
 

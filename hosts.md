@@ -48,7 +48,7 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Sólo productividad**: Firefox ESR con políticas (telemetría/pocket/password manager desactivados), Thunderbird, LibreOffice, KeePassXC, COSMIC, audio, impresión, SSH.
 - **Sin toolchains de desarrollo, gaming, multimedia ni Docker/libvirt** (decisión `classify`: `work_toolchains = sin_toolchains`, 0.97). El desarrollo se hace en `enerbydev`.
 - **Hardening**: firewall default-deny y sin puertos TCP/UDP abiertos en LAN/WAN (SSH sólo por `tailscale0`), mDNS/Avahi desactivado (`services.avahi.enable = false`, `openFirewall = false`), Tailscale con `openFirewall = false` (sin UDP 41641; conexiones por DERP/relay o agujereado saliente), SSH por llave, `fail2ban`, AppArmor + `apparmor-profiles`, `auditd`, sysctl hardened.
-- **Secretos aislados**: `sops-nix` configurado con clave age propia de `enerbywork` (`/var/lib/sops-nix/key.txt`); todavía sin secretos declarados. Se añadirán en `secrets/work/` con `sops` cuando se necesiten.
+- **Secretos aislados**: `sops-nix` configurado con clave age propia de `enerbywork` (`/var/lib/sops-nix/key.txt`), todavía sin `defaultSopsFile` ni secretos declarados. `secrets/work/` es la ruta prevista en `.sops.yaml` (aún sin archivos); se añadirán con `sops` cuando se necesiten.
 - **Almacenamiento**: Btrfs + swap LUKS + hibernación (`filesystem-btrfs`, `power-hibernation`); plantilla pública en `modules/_hardware/enerbywork.nix`.
 
 ### `enerbyserver`
@@ -67,6 +67,6 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Dokploy v0.31.13**: `systemd.services.dokploy-bootstrap` ejecuta el instalador oficial pineado por hash (`sha256-LhVwn32AmOdfMqUp+S3gQ1HwQisyNVYOXMejI6wUeq0=`) de forma idempotente si el servicio Swarm `dokploy` no existe. NixOS declara Docker, red, SSH, Tailscale y firewall; Dokploy y Traefik (contenedor en 80/443) se gestionan desde Dokploy.
 - **Firewall**: `allowedTCPPorts = [80 443]`, `allowedUDPPorts = [443]` y `tailscale0` trusted (aportado por `modules/aspects/tailscale.nix`, sin duplicar en `hardening-edge`). Tailscale mantiene `openFirewall = false`: el único UDP abierto es 443 (HTTP/3), no se añade 41641 (los túneles usan DERP/relay o agujereado saliente). El puerto 22 no se abre al público: SSH sólo por Tailscale (`ssh enerby@<tailscale-ip>`). Regla raw de iptables/ip6tables restringe el puerto 3000 del panel a `tailscale0`/loopback porque Docker puede saltarse el firewall de NixOS.
 - **Hardening**: `fail2ban` sigue activo, AppArmor + profiles, `auditd`, sysctl hardened, SSH por llave (`PasswordAuthentication = false`, `PermitRootLogin = no`, `AllowUsers = enerby`).
-- **Secretos**: `secrets/service/` con clave age propia.
+- **Secretos**: `sops-nix` (`secrets-sops`) configurado con clave age propia de `enerbyservice` (`/var/lib/sops-nix/key.txt`), todavía sin `defaultSopsFile` ni secretos declarados (mismo estado que `enerbywork`). `secrets/service/` es la ruta prevista en `.sops.yaml` (aún vacía); se añadirán con `sops` cuando se necesiten.
 - **Almacenamiento**: plantilla VPS con ext4 y sin swap/hibernación por defecto (los proveedores VPS no suelen soportar S4 y un edge público no debe hibernar); se puede adaptar `_hardware/enerbyservice.nix` si el proveedor lo permite.
 - **Headless**: sin COSMIC ni apps GUI.

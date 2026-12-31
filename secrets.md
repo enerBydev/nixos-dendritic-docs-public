@@ -4,8 +4,8 @@
 
 - **Herramienta:** `sops-nix` (`inputs.sops-nix.nixosModules.sops`) con `age` (claves X25519 clásicas).
 - **Claves por host:** una clave age independiente para `enerbywork`, `enerbyserver`, `enerbyservice`; las claves privadas **nunca** se commitean.
-- **Rutas:** `secrets/work/*.yaml`, `secrets/server/*.yaml`, `secrets/service/*.yaml`; `.sops.yaml` contiene solo claves públicas y reglas por ruta.
-- **Aislamiento:** cada host tiene su propia clave age. `enerbyserver` importa `server-secrets` (módulo sops-nix + clave + secretos); `enerbywork` y `enerbyservice` importan `secrets-sops` (módulo + clave, listos para añadir secretos). La clave de un host no descifra secretos de otro y `enerbypc`/`enerbydev` no importan sops.
+- **Rutas:** `secrets/work/*.yaml`, `secrets/server/*.yaml` y `secrets/service/*.yaml` son rutas previstas en las reglas de `.sops.yaml` (que contiene solo claves públicas y reglas por ruta). Actualmente solo existe `secrets/server/example.yaml`; `secrets/work/` y `secrets/service/` aún no tienen archivos ni `defaultSopsFile` y se poblarán cuando se declaren secretos.
+- **Aislamiento:** cada host tiene su propia clave age. `enerbyserver` importa `server-secrets` (módulo sops-nix + clave + secretos); `enerbywork` y `enerbyservice` importan `secrets-sops` (módulo + clave, sin `defaultSopsFile` ni secretos declarados todavía, listos para añadir). La clave de un host no descifra secretos de otro y `enerbypc`/`enerbydev` no importan sops.
 - **En el host:** la clave privada se instala en `/var/lib/sops-nix/key.txt` (root, 0600); `sops.age.keyFile` apunta ahí. `sops.age.generateKey = false` para no generar una clave nueva que no descifraría los archivos existentes.
 - **Validación:** `sops.validateSopsFiles = true` (por defecto) verifica el archivo cifrado en evaluación.
 

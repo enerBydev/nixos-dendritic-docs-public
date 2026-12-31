@@ -34,9 +34,9 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 - Convención: mientras sea `0.x` (`bump-minor-pre-major: true`), `feat` y `BREAKING CHANGE` incrementan minor y `fix` incrementa patch; a partir de `1.0`, `BREAKING CHANGE` incrementa major.
 - Tags `vX.Y.Z`; releases en GitHub con notas generadas.
 
-## Configuración remota (pendiente de credenciales)
+## Configuración remota
 
-El repositorio y los submódulos se crean en GitHub con:
+Los repositorios `enerBydev/nixos-dendritic` (público), `enerBydev/nixos-dendritic-docs-public` (público) y `enerBydev/nixos-dendritic-docs-internal` (privado) ya existen en GitHub y están configurados como `origin` y submódulos. Pasos de referencia para recrear o completar la configuración:
 
 1. Crear `enerBydev/nixos-dendritic` (público, vacío), `enerBydev/nixos-dendritic-docs-public` (público) y `enerBydev/nixos-dendritic-docs-internal` (privado).
 2. En el repo principal:
@@ -44,7 +44,7 @@ El repositorio y los submódulos se crean en GitHub con:
    git remote add origin git@github.com:enerBydev/nixos-dendritic.git
    git push -u origin main dev qa/staging --tags
    ```
-3. Configurar protección y labels:
+3. Configurar protección y labels (si aún no se ha aplicado):
    ```bash
    ./scripts/github/configure-branch-protection.sh enerBydev/nixos-dendritic
    ```
