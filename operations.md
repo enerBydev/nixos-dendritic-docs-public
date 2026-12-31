@@ -172,6 +172,13 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 ## 5. `enerbyservice`: Dokploy
 
 - `systemd.services.dokploy-bootstrap` ejecuta el instalador oficial de Dokploy **v0.31.13** (hash verificado) una sola vez si el servicio Swarm `dokploy` no existe. Crea el stack Dokploy (panel + PostgreSQL 16 + Traefik) en Docker Swarm.
+- **Orden de arranque**: `dokploy-firewall-guard` declara `before = [ "dokploy-bootstrap.service" ]` y `after = [ "docker.service" "firewall.service" ]`; `dokploy-bootstrap` lo espera y lo requiere (`after`/`requires`). Así las reglas raw existen antes de que el instalador publique el panel en el puerto 3000.
+- **Verificación y reaplicación**: comprobar las reglas raw tras provisionar o cambiar el firewall:
+  ```bash
+  sudo iptables -t raw -S PREROUTING | grep -- '--dport 3000'
+  sudo ip6tables -t raw -S PREROUTING | grep -- '--dport 3000'
+  ```
+  Deben aparecer reglas `DROP` para TCP 3000 salvo `tailscale0` y `lo`. NixOS recarga `firewall.service` sin vaciar la tabla `raw` y propaga la recarga al guard; si se reinicia el firewall o se vacía la tabla manualmente, reaplicar con `sudo systemctl restart dokploy-firewall-guard` y volver a verificar.
 - **Acceso inicial al panel (3000)**: sólo por `tailscale0` o loopback gracias a la regla raw de `dokploy-firewall-guard`; entrar con `http://<tailscale-ip-del-vps>:3000` o túnel SSH:
   ```bash
   ssh -L 3000:127.0.0.1:3000 enerby@<tailscale-ip>
