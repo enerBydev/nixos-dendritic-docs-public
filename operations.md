@@ -41,6 +41,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
   }
   ```
   Mientras siga `"lan0"`, la evaluación de `enerbyserver` emite un `warning` recordando sustituirlo (no es una assertion: la plantilla pública sigue evaluando). El check `scripts/ci/check-lan-interface.sh` verifica que no hay referencias hardcodeadas a `interfaces.lan0`, que la clave de `networking.firewall.interfaces` coincide con la opción y que cambiar la opción mueve las reglas conservando los puertos. Ver [hosts.md](hosts.md).
+- **Subred NFS de `enerbyserver`**: el export NFS de `/srv/nas` usa como clave la opción de flake-parts `dendritic.lanSubnet` (`modules/options.nix`), con default placeholder seguro `"192.168.1.0/24"` (no toda la RFC1918). Al provisionar, fija la subred LAN real en `modules/hosts/enerbyserver.nix` (por ejemplo `dendritic.lanSubnet = "10.20.30.0/24";`); mientras siga el placeholder, la evaluación emite un `warning` no bloqueante. `scripts/ci/check-server-hardening.sh` verifica que `dendritic.lanSubnet` es la clave única del export `/srv/nas` y que no queda `192.168.0.0/16` hardcodeado en `modules/`.
 - El repo incluye por defecto una clave pública SSH (`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRwndEdRRcV8IFhMGGFaU/mbRH2QHTdgdZKqdJY9yFO enerby@nixos-dendritic`); la privada está en `~/.ssh/id_ed25519` de la máquina de administración (fuera del repo). Sustituirla por la clave propia al clonar. `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
 
 ### Fusionar LUKS, swap y `boot.resumeDevice` al provisionar
@@ -108,7 +109,7 @@ tailscale status
 - `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice`: `services.tailscale.enable = true` y `networking.firewall.trustedInterfaces = [ "tailscale0" ]`.
 - `enerbypc` y `enerbydev`: perfil doméstico/dev; se mantiene Avahi/mDNS de COSMIC con `services.avahi.openFirewall = true` (UDP/5353 abierto en LAN) para descubrimiento de dispositivos.
 - `enerbywork`: firewall default-deny sin puertos abiertos TCP/UDP; Avahi/mDNS desactivado (`services.avahi.enable = false`, `openFirewall = false`); SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
-- `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS en `modules/aspects/server-nas.nix`).
+- `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS con `dendritic.lanSubnet`, default placeholder `192.168.1.0/24`). Importa `hardening-common`: fail2ban, AppArmor + `apparmor-profiles`, auditd y sysctl hardened activos.
 - `enerbyservice`: firewall público sólo 80/443 TCP + 443 UDP (Traefik HTTP/HTTPS y HTTP/3); `tailscale0` trusted para administración. SSH sólo por Tailscale (`ssh enerby@<tailscale-ip>`), sin 22 público; `fail2ban` y el resto del hardening siguen activos.
 
 ## 3. Secretos sops
@@ -137,7 +138,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
   - `uuid` → `modules/aspects/server-ci.nix` (`server.connections.default.uuid`; el placeholder actual es `00000000-...`).
   - `token` → cifrar en `secrets/server/example.yaml` con clave `forgejo-runner-token` (`sops secrets/server/example.yaml`).
   - Aplicar con `sudo nixos-rebuild switch --flake .#enerbyserver`.
-- El runner usa Docker (`docker:docker://node:24-bookworm`) y host (`host:host` con Nix/Git). Los jobs corren con acceso al daemon Docker: no confiar en PRs no revisados en este runner.
+- El runner es Docker-only por defecto: label `docker:docker://node:24-bookworm` con `runtimes.host = false` y sin label `host:host` (el runtime host es root-equivalente y queda deshabilitado por seguridad; si se necesita, habilitarlo sólo con un runner/VM/usuario dedicado aislado). Los jobs Docker corren con acceso al daemon Docker: no confiar en PRs no revisados en este runner.
 
 ### Grafana / Prometheus / Loki / Alloy
 
@@ -152,7 +153,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
   ```bash
   sudo smbpasswd -a enerby
   ```
-- NFS exporta `/srv/nas` a `192.168.0.0/16` con `all_squash`, `anonuid=1000` (UID de enerby). Ajustar subred en `modules/aspects/server-nas.nix`.
+- NFS exporta `/srv/nas` a la subred indicada por `dendritic.lanSubnet` (default placeholder `192.168.1.0/24`, warning en evaluación mientras siga el placeholder) con `rw,sync,no_subtree_check,all_squash,anonuid=1000,anongid=100`. Fijar la subred LAN real con `dendritic.lanSubnet` en `modules/hosts/enerbyserver.nix` al provisionar; `scripts/ci/check-server-hardening.sh` valida que es la clave única del export.
 - Puertos abiertos sólo en la interfaz `dendritic.lanInterface` (placeholder `lan0`) y `tailscale0`: 22, 3000, 3001, 5000, 9090, 139, 445, 111, 2049, 20048, 32765, 32769 (TCP) y 137, 138, 111, 2049, 20048, 32765, 32769 (UDP).
 
 ### Caché Harmonia
