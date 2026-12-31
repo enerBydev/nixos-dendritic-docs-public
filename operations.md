@@ -69,7 +69,7 @@ tailscale status
 - `enerbypc` y `enerbydev`: perfil doméstico/dev; se mantiene Avahi/mDNS de COSMIC con `services.avahi.openFirewall = true` (UDP/5353 abierto en LAN) para descubrimiento de dispositivos.
 - `enerbywork`: firewall default-deny sin puertos abiertos TCP/UDP; Avahi/mDNS desactivado (`services.avahi.enable = false`, `openFirewall = false`); SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
 - `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS en `modules/aspects/server-nas.nix`).
-- `enerbyservice`: público 22/80/443 TCP + 443 UDP; `tailscale0` trusted para administración.
+- `enerbyservice`: firewall público sólo 80/443 TCP + 443 UDP (Traefik HTTP/HTTPS y HTTP/3); `tailscale0` trusted para administración. SSH sólo por Tailscale (`ssh enerby@<tailscale-ip>`), sin 22 público; `fail2ban` y el resto del hardening siguen activos.
 
 ## 3. Secretos sops
 
