@@ -29,7 +29,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
   ```
   Sin `--no-skip-worktree` y la restauración del placeholder, `git pull`/`merge` puede abortar con “Los cambios locales … serán sobrescritos”. El hardware real se restaura **después** del pull con el script; no ejecutes `git add -f` sobre `modules/_hardware/<host>.nix`.
 - Para volver a la plantilla pública: respalda primero el hardware real, ejecuta `git update-index --no-skip-worktree modules/_hardware/<host>.nix` y `git checkout -- modules/_hardware/<host>.nix`.
-- Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev` de la VM actual, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
+- Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev`, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
 - Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen **Btrfs + swap LUKS + hibernación** (`boot.resumeDevice`); ajustar los mapper reales (`/dev/mapper/luks-...`) y conservar `boot.resumeDevice`. Ver [storage-hibernation.md](storage-hibernation.md). La plantilla de `enerbyservice` usa ext4 sin hibernación por defecto.
 - El repo incluye por defecto una clave pública SSH (`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRwndEdRRcV8IFhMGGFaU/mbRH2QHTdgdZKqdJY9yFO enerby@nixos-dendritic`); la privada está en `~/.ssh/id_ed25519` de la máquina de administración (fuera del repo). Sustituirla por la clave propia al clonar. `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
 

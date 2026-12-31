@@ -35,7 +35,7 @@ Todos los hosts comparten: NixOS 26.11, usuario único `enerby` (UID 1000, zsh),
 - **Arquitectura/diseño**: `plantuml`, `mermaid-cli`, `pandoc`, `typst`, `graphviz`, `d2`, `gimp`, `krita`, `inkscape`, `blender`, `drawio`.
 - **CLI extra**: `jq`, `yq`, `ripgrep`, `fd`, `bat`, `eza`, `tealdeer`, `lazygit`, `just`, `nil`, `nixd`, `nixfmt`, `statix`, `deadnix`, `httpie`.
 - **Git/GitHub**: `git` configurado vía Home Manager (`user.name = "Rene Mendoza"`, `user.email = "admin@enerby.dev"`, `init.defaultBranch = "main"`), `gh` vía `programs.gh.enable` (con credential helper de Git y `git_protocol = "ssh"`), y **worktrunk (`wt`)** vía `programs.worktrunk` 0.83.0 con integración zsh y Claude Code (hooks de worktree, seguimiento de actividad, statusline y skill `/wt-switch-create`).
-- **Almacenamiento**: Btrfs + swap LUKS + hibernación (`boot.resumeDevice` real de la VM en `_hardware/enerbydev.nix`; plantilla pública equivalente).
+- **Almacenamiento**: Btrfs + swap LUKS + hibernación (`boot.resumeDevice` configurado en `_hardware/enerbydev.nix` local; plantilla pública equivalente).
 - Red: Tailscale + SSH 22 en LAN.
 
 ### `enerbywork`

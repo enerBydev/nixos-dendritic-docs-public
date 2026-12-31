@@ -5,13 +5,13 @@
 | Host | Sistema de archivos root | Swap | Hibernación | Aspectos |
 |---|---|---|---|---|
 | `enerbypc` | Btrfs (subvolúmenes `@`, `@home`, `@nix`) | Partición LUKS (o swapfile Btrfs) | Sí (`boot.resumeDevice`) | `filesystem-btrfs`, `power-hibernation` |
-| `enerbydev` | Btrfs (subvolúmenes) | Partición LUKS en la VM real (8.4 GiB) | Sí (`boot.resumeDevice` real) | `filesystem-btrfs`, `power-hibernation` |
+| `enerbydev` | Btrfs (subvolúmenes) | Partición LUKS (o swapfile Btrfs) | Sí (`boot.resumeDevice`) | `filesystem-btrfs`, `power-hibernation` |
 | `enerbywork` | Btrfs (subvolúmenes) | Partición LUKS (o swapfile Btrfs) | Sí (`boot.resumeDevice`) | `filesystem-btrfs`, `power-hibernation` |
 | `enerbyserver` | Btrfs (subvolúmenes) | Partición LUKS (o swapfile Btrfs) | Configurada pero opcional | `filesystem-btrfs`, `power-hibernation` |
 | `enerbyservice` | ext4 (plantilla VPS) | — | No por defecto (VPS edge) | — |
 
 - Las plantillas públicas de `modules/_hardware/*.nix` usan dispositivos placeholder (`/dev/mapper/luks-root`, `/dev/mapper/luks-swap`) y no contienen UUIDs reales. Al provisionar, se reemplazan por la salida de `nixos-generate-config --show-hardware-config`, ajustando los mapper reales.
-- La VM real de `enerbydev` mantiene su hardware local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix`; su `boot.resumeDevice` es `/dev/mapper/luks-<uuid-swap>` (misma swap que `/etc/fstab`, 8.4 GiB frente a 3.8 GiB de RAM).
+- Los datos concretos de hardware de cada máquina (UUIDs de mapper, tamaños de swap/RAM, rutas de keyfile) se mantienen fuera de la documentación pública: el checkout local de `enerbydev` usa `modules/_hardware/enerbydev.nix` con `git update-index --skip-worktree`, y los detalles reales viven en `docs/internal`. En público, `boot.resumeDevice` se documenta con el placeholder `/dev/mapper/luks-<uuid-swap>`.
 - `enerbyservice` es un VPS edge público: la plantilla usa ext4 sin swap/hibernación porque los proveedores no suelen soportar S4 y un servicio expuesto no debe hibernar. Si el proveedor lo permite, se puede adaptar su `_hardware/enerbyservice.nix` e importar los aspectos.
 
 ## Aspectos
@@ -35,7 +35,7 @@ El módulo de NixOS añade `btrfs-progs` y los módulos necesarios en initrd; `a
 
 ## Swap en partición LUKS (recomendado)
 
-Ejemplo (el de la VM real `enerbydev`):
+Ejemplo genérico (sustituir `<uuid-swap>` por el mapper LUKS real del host, nunca publicarlo):
 
 ```nix
 swapDevices = [
@@ -45,9 +45,9 @@ swapDevices = [
 boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 ```
 
-- El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; en la VM `swapon --show` muestra `/dev/dm-1`, symlink de ese mapper). En initrd, NixOS desbloquea el LUKS con el keyfile (`/boot/crypto_keyfile.bin` en la VM) antes de reanudar.
+- El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; `swapon --show` muestra el dispositivo de bloque subyacente, del que el mapper es symlink). En initrd, NixOS desbloquea el LUKS con el keyfile configurado (`boot.initrd.luks.devices.<nombre>.keyFile`) antes de reanudar.
 - La swap cifrada con LUKS protege la imagen de hibernación en disco.
-- Tamaño recomendado: al menos la RAM instalada (la imagen se comprime, pero conviene margen). En la VM: 8.4 GiB de swap para 3.8 GiB de RAM.
+- Tamaño recomendado: al menos la RAM instalada (la imagen se comprime, pero conviene margen).
 - Verificar tras el `switch`:
 
 ```bash
@@ -64,7 +64,7 @@ NixOS crea el swapfile automáticamente con `btrfs filesystem mkswapfile` (`nixo
 swapDevices = [
   {
     device = "/swap/swapfile";
-    size = 16384; # MiB
+    size = 16384; # MiB (ejemplo; ajustar a >= RAM)
   }
 ];
 
@@ -89,4 +89,4 @@ Ese valor ya está en las unidades que espera `/sys/power/resume_offset` (depend
 5. `sudo systemctl hibernate` prueba la hibernación; al encender, el sistema debe reanudar en la misma sesión. Si arranca de cero, revisar que `resume` y `resume_offset` sean correctos y que el initrd pueda desbloquear el LUKS.
 6. `systemd-analyze` o `journalctl -b -u systemd-hibernate-resume` ayudan a diagnosticar. No probar hibernación por primera vez en una máquina remota sin acceso de recuperación.
 
-> **Límite de validación actual:** la configuración de `enerbydev` se ha validado por evaluación (`drvPath`, `boot.resumeDevice`, `resume=` en kernelParams, swap LUKS); no se ha ejecutado `systemctl hibernate` ni `switch` en vivo en esta sesión. En la VM se puede probar cuando haya ventana de mantenimiento.
+> **Límite de validación actual:** la configuración de hibernación se ha validado por evaluación (`drvPath`, `boot.resumeDevice`, `resume=` en kernelParams, swap LUKS); no se ha ejecutado `systemctl hibernate` ni `switch` en vivo en esta sesión. Probar en una ventana de mantenimiento y con acceso de recuperación.
