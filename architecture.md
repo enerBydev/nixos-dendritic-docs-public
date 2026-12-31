@@ -9,7 +9,7 @@ El patrón Dendritic (especificación: <https://github.com/mightyiam/dendritic>)
 - Cada archivo de aspecto implementa una característica y exporta módulos de nivel inferior bajo `flake.modules.nixos.<aspecto>` y/o `flake.modules.homeManager.<aspecto>`.
 - Los hosts se definen en `modules/hosts/<host>.nix` como `dendritic.hosts.<host> = hostModule` y componen aspectos por nombre importados desde `config.flake.modules.nixos.<aspecto>` y `config.flake.modules.homeManager.<aspecto>`.
 - `options.dendritic.hosts` (tipo `attrsOf deferredModule`) modela los hosts; `modules/hosts.nix` los mapea a `flake.nixosConfigurations` con `mapAttrs`. No existe un registro paralelo `flake.modules.nixos.<host>`: `dendritic.hosts` es la única fuente de verdad de los hosts.
-- No se usa `specialArgs`: los valores compartidos salen de `options.dendritic.*` (`userName`, `userDescription`, `sshAuthorizedKeys`) o de `let` bindings.
+- No se usa `specialArgs`: los valores compartidos salen de `options.dendritic.*` (`userName`, `userDescription`, `sshAuthorizedKeys`, `lanInterface`) o de `let` bindings.
 - Importar un aspecto = habilitar la característica; los aspectos no usan `mkEnableOption`.
 
 ## Capas
@@ -17,7 +17,7 @@ El patrón Dendritic (especificación: <https://github.com/mightyiam/dendritic>)
 ```text
 flake.nix
   └─ flake-parts.lib.mkFlake (import-tree ./modules)
-       ├─ options.nix       options.dendritic.{userName,userDescription,sshAuthorizedKeys,hosts}
+       ├─ options.nix       options.dendritic.{userName,userDescription,sshAuthorizedKeys,lanInterface,hosts}
        ├─ systems.nix       flakeParts.flakeModules.modules + systems = [x86_64-linux]
        ├─ hosts.nix         dendritic.hosts -> flake.nixosConfigurations
        ├─ hosts/<host>.nix  composición del host + hardware + bienvenida SSH
@@ -33,7 +33,7 @@ flake.nix
 ```mermaid
 flowchart TD
   F["flake.nix"] --> IT["flake-parts.lib.mkFlake (import-tree ./modules)"]
-  IT --> O["modules/options.nix<br/>options.dendritic.{userName,userDescription,sshAuthorizedKeys,hosts}"]
+  IT --> O["modules/options.nix<br/>options.dendritic.{userName,userDescription,sshAuthorizedKeys,lanInterface,hosts}"]
   IT --> H["modules/hosts/<host>.nix<br/>dendritic.hosts.<host> = hostModule"]
   H --> HA["_hardware/<host>.nix"]
   H --> A["flake.modules.nixos.<aspecto>"]

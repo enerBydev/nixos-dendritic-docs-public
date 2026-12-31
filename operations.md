@@ -31,6 +31,14 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 - Para volver a la plantilla pública: respalda primero el hardware real, ejecuta `git update-index --no-skip-worktree modules/_hardware/<host>.nix` y `git checkout -- modules/_hardware/<host>.nix`.
 - Las plantillas públicas de `_hardware/` son genéricas (sin UUIDs reales). En `enerbydev`, el hardware real se mantiene local con `git update-index --skip-worktree modules/_hardware/enerbydev.nix` (el commit público conserva la plantilla).
 - Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen **Btrfs + swap LUKS + hibernación** (`boot.resumeDevice`); ajustar los mapper reales (`/dev/mapper/luks-...`) y conservar `boot.resumeDevice`. Ver [storage-hibernation.md](storage-hibernation.md). La plantilla de `enerbyservice` usa ext4 sin hibernación por defecto.
+- **Interfaz LAN de `enerbyserver`**: el host y los aspectos `server-*` abren sus puertos en `networking.firewall.interfaces.<lanInterface>` usando la opción de flake-parts `dendritic.lanInterface` (`modules/options.nix`), cuyo default `"lan0"` es un **placeholder lógico** para que la plantilla pública evalúe sin hardware real. La opción no crea ni renombra la interfaz. Al provisionar, identifica la NIC real con `ip -br link` (p. ej. `enp1s0`) y añádela al attrset que devuelve `modules/hosts/enerbyserver.nix`:
+  ```nix
+  {
+    dendritic.lanInterface = "enp1s0";
+    dendritic.hosts.${hostName} = hostModule;
+  }
+  ```
+  Mientras siga `"lan0"`, la evaluación de `enerbyserver` emite un `warning` recordando sustituirlo (no es una assertion: la plantilla pública sigue evaluando). El check `scripts/ci/check-lan-interface.sh` verifica que no hay referencias hardcodeadas a `interfaces.lan0`, que la clave de `networking.firewall.interfaces` coincide con la opción y que cambiar la opción mueve las reglas conservando los puertos. Ver [hosts.md](hosts.md).
 - El repo incluye por defecto una clave pública SSH (`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRwndEdRRcV8IFhMGGFaU/mbRH2QHTdgdZKqdJY9yFO enerby@nixos-dendritic`); la privada está en `~/.ssh/id_ed25519` de la máquina de administración (fuera del repo). Sustituirla por la clave propia al clonar. `PasswordAuthentication = false` y `PermitRootLogin = no` están activos en todos los hosts.
 
 ### Bootstrap de contraseña de enerby
@@ -60,7 +68,7 @@ tailscale status
 - `enerbydev`, `enerbywork`, `enerbyserver`, `enerbyservice`: `services.tailscale.enable = true` y `networking.firewall.trustedInterfaces = [ "tailscale0" ]`.
 - `enerbypc` y `enerbydev`: perfil doméstico/dev; se mantiene Avahi/mDNS de COSMIC con `services.avahi.openFirewall = true` (UDP/5353 abierto en LAN) para descubrimiento de dispositivos.
 - `enerbywork`: firewall default-deny sin puertos abiertos TCP/UDP; Avahi/mDNS desactivado (`services.avahi.enable = false`, `openFirewall = false`); SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
-- `enerbyserver`: sólo `tailscale0` y la interfaz lógica `lan0` (ajustar nombre real de NIC en `hosts/enerbyserver.nix` y subred NFS en `server-nas.nix`).
+- `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS en `modules/aspects/server-nas.nix`).
 - `enerbyservice`: público 22/80/443 TCP + 443 UDP; `tailscale0` trusted para administración.
 
 ## 3. Secretos sops
@@ -105,7 +113,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
   sudo smbpasswd -a enerby
   ```
 - NFS exporta `/srv/nas` a `192.168.0.0/16` con `all_squash`, `anonuid=1000` (UID de enerby). Ajustar subred en `modules/aspects/server-nas.nix`.
-- Puertos abiertos sólo en `lan0`/`tailscale0`: 22, 3000, 3001, 5000, 9090, 139, 445, 111, 2049, 20048, 32765, 32769 (TCP) y 137, 138, 111, 2049, 20048, 32765, 32769 (UDP).
+- Puertos abiertos sólo en la interfaz `dendritic.lanInterface` (placeholder `lan0`) y `tailscale0`: 22, 3000, 3001, 5000, 9090, 139, 445, 111, 2049, 20048, 32765, 32769 (TCP) y 137, 138, 111, 2049, 20048, 32765, 32769 (UDP).
 
 ### Caché Harmonia
 
