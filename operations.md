@@ -114,8 +114,14 @@ sudo tailscale netcheck
   - **Verificación tras provisionar**: `tailscale status` muestra la ruta por peer (`direct` o `relay "<región>"`); `sudo tailscale netcheck` informa `UDP: true/false`, puerto 41641 y NAT/mapeo. En `enerbydev` se espera ruta directa cuando la red lo permite; en work/server/service una ruta `relay`/DERP es esperada y no un fallo (no abrir UDP 41641 global en esos hosts). `tailscale ping <peer>` permite confirmar si el camino es directo o relay. El check `scripts/ci/check-tailscale-policy.sh` valida la evaluación de `openFirewall`, `allowedUDPPorts` y `trustedInterfaces` en los 4 hosts; cualquier override para abrir directo en otro host debe actualizar ese check y esta política.
 - `enerbypc` y `enerbydev`: perfil doméstico/dev; se mantiene Avahi/mDNS de COSMIC con `services.avahi.openFirewall = true` (UDP/5353 abierto en LAN) para descubrimiento de dispositivos.
 - `enerbywork`: firewall default-deny sin puertos abiertos TCP/UDP; Avahi/mDNS desactivado (`services.avahi.enable = false`, `openFirewall = false`); Tailscale con `openFirewall = false` (sin UDP 41641, DERP/relay); SSH sólo a través de `tailscale0`. No abrir 22 a LAN/WAN.
-- `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS con `dendritic.lanSubnet`, default placeholder `192.168.1.0/24`). Tailscale con `openFirewall = false` (sin UDP 41641, DERP/relay; cero puertos globales a internet). Importa `hardening-common`: fail2ban, AppArmor + `apparmor-profiles`, auditd y sysctl hardened activos.
+- `enerbyserver`: sólo `tailscale0` y la interfaz LAN configurada en `dendritic.lanInterface` (default placeholder `lan0`; fijar la NIC real en `modules/hosts/enerbyserver.nix` y ajustar la subred NFS con `dendritic.lanSubnet`, default placeholder `192.168.1.0/24`). Tailscale con `openFirewall = false` (sin UDP 41641, DERP/relay; cero puertos globales a internet). Importa `hardening-common`: fail2ban, AppArmor + `apparmor-profiles`, auditd y sysctl hardened activos. En la interfaz LAN sólo se abren SSH (22), Harmonia (5000) y NAS/Samba/NFS; los paneles/servicios internos Forgejo (3000), Grafana (3001), Prometheus (9090) y Loki (3100) no se abren en LAN: quedan sólo por `tailscale0` (trusted, cifrado con WireGuard) y loopback. `scripts/ci/check-server-access.sh` valida que esos puertos no estén en LAN, que la lista LAN legítima no cambie, que no haya puertos globales, que `tailscale0` siga trusted sin duplicados y que servicios/URLs internos sigan coherentes.
 - `enerbyservice`: firewall público sólo 80/443 TCP + 443 UDP (Traefik HTTP/HTTPS y HTTP/3); `tailscale0` trusted para administración. SSH sólo por Tailscale (`ssh enerby@<tailscale-ip>`), sin 22 público; `fail2ban` y el resto del hardening siguen activos. Tailscale con `openFirewall = false`: el `[443]` UDP es de Traefik/HTTP/3, no se añade 41641 (usa DERP/relay o agujereado saliente).
+
+### Modelo de confianza LAN/Tailscale
+
+- **LAN doméstica (confianza limitada)**: en `enerbyserver` la interfaz `dendritic.lanInterface` sólo expone SSH (22), Harmonia (5000) y NAS/Samba/NFS (139/445/111/2049/20048/32765/32769 TCP y 137/138/111/2049/20048/32765/32769 UDP). El export NFS de `/srv/nas` está restringido a `dendritic.lanSubnet` (no a toda la RFC1918) y Samba usa `smb encrypt = desired`.
+- **Paneles internos sólo por Tailscale/loopback**: Forgejo (3000), Grafana (3001), Prometheus (9090) y Loki (3100) no se abren en LAN; se acceden por `tailscale0` (trusted) o loopback. El HTTP que viaja por Tailscale va cifrado por WireGuard entre peers y nunca en claro por la red local. `ROOT_URL`/`root_url` usan `http://enerbyserver:<puerto>/` a través de MagicDNS/IP tailnet; el runner, Alloy y los datasources usan `127.0.0.1`.
+- **TLS extremo a extremo (mejora futura)**: no se añade proxy TLS propio ahora. Si la LAN deja de considerarse confiable o se requiere cifrado extremo a extremo/autenticación delante de los paneles incluso dentro de Tailscale, añadir un reverse proxy con TLS interno, mantener los puertos cerrados en LAN y actualizar `scripts/ci/check-server-access.sh` y esta documentación.
 
 ## 3. Secretos sops
 
@@ -133,7 +139,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 
 ### Forgejo
 
-- Interfaz: `http://<tailscale-ip-o-LAN>:3000/` (el DNS `enerbyserver` debe resolver en LAN/Tailscale o usar IP).
+- Interfaz: `http://enerbyserver:3000/` o `http://<tailscale-ip>:3000/` **sólo por Tailscale** (MagicDNS/IP tailnet) o loopback; no se abre en LAN. El HTTP viaja cifrado dentro del túnel WireGuard de Tailscale, nunca en claro por la LAN; `ROOT_URL = "http://enerbyserver:3000/"` se usa a través de Tailscale.
 - Registro deshabilitado; crear el admin tras el primer arranque:
   ```bash
   sudo -u forgejo forgejo admin user create --admin --username enerby --email admin@enerby.dev --random-password-file /tmp/forgejo-admin-pass
@@ -147,7 +153,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 
 ### Grafana / Prometheus / Loki / Alloy
 
-- URLs: Grafana `http://enerbyserver:3001`, Prometheus `http://enerbyserver:9090`.
+- URLs (sólo por Tailscale/loopback, nunca LAN): Grafana `http://enerbyserver:3001` (o `http://<tailscale-ip>:3001`), Prometheus `http://enerbyserver:9090` (o IP tailnet) y Loki `http://enerbyserver:3100` (API interna). El HTTP viaja cifrado por WireGuard dentro de Tailscale; no hay TLS propio ni apertura en LAN.
 - Usuario `admin`; contraseña y `secret_key` son valores aleatorios reales cifrados en sops y se leen de `/run/secrets/server/grafana-*`.
 - Datasources Prometheus y Loki provisionados; plugins `grafanaPlugins.prometheus` y `grafanaPlugins.loki` declarados (Grafana 13 los separó del paquete base).
 - Alloy lee el journal del sistema y lo envía a Loki (`127.0.0.1:3100`).
@@ -159,7 +165,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
   sudo smbpasswd -a enerby
   ```
 - NFS exporta `/srv/nas` a la subred indicada por `dendritic.lanSubnet` (default placeholder `192.168.1.0/24`, warning en evaluación mientras siga el placeholder) con `rw,sync,no_subtree_check,all_squash,anonuid=1000,anongid=100`. Fijar la subred LAN real con `dendritic.lanSubnet` en `modules/hosts/enerbyserver.nix` al provisionar; `scripts/ci/check-server-hardening.sh` valida que es la clave única del export.
-- Puertos abiertos sólo en la interfaz `dendritic.lanInterface` (placeholder `lan0`) y `tailscale0`: 22, 3000, 3001, 5000, 9090, 139, 445, 111, 2049, 20048, 32765, 32769 (TCP) y 137, 138, 111, 2049, 20048, 32765, 32769 (UDP).
+- Puertos abiertos en la interfaz LAN `dendritic.lanInterface` (placeholder `lan0`): SSH 22, Harmonia 5000 y NAS/Samba/NFS 139, 445, 111, 2049, 20048, 32765, 32769 (TCP) y 137, 138, 111, 2049, 20048, 32765, 32769 (UDP). Los puertos 3000/3001/9090/3100 de Forgejo/Grafana/Prometheus/Loki no se abren en LAN (sólo `tailscale0` trusted y loopback); los puertos globales quedan vacíos. `scripts/ci/check-server-access.sh` valida la lista exacta y la ausencia de aperturas LAN de paneles.
 
 ### Caché Harmonia
 

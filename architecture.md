@@ -64,7 +64,7 @@ Los aspectos (NixOS y Home Manager) viven en `flake.modules.nixos.<aspecto>` y `
 | `modules/aspects/home/dev-cli.nix` | CLI de desarrollo, `gh` y `worktrunk` (`wt`) con integración Claude Code |
 | `modules/aspects/home/ai-agents.nix` | `opencode` y `programs.claude-code` (base para la integración de worktrunk) |
 | `modules/aspects/work-*.nix`, `hardening-*.nix` | Productividad, navegador, secretos y hardening de `enerbywork` |
-| `modules/aspects/server-*.nix`, `secrets-sops.nix` | Monitoreo, NAS, caché, CI y secretos de `enerbyserver` |
+| `modules/aspects/server-*.nix`, `secrets-sops.nix` | Monitoreo, NAS, caché, CI y secretos de `enerbyserver`; paneles internos (Forgejo/Grafana/Prometheus/Loki) sólo por Tailscale/loopback, LAN sólo SSH/Harmonia/NAS |
 | `modules/aspects/edge-*.nix`, `hardening-edge.nix` | Dokploy, Traefik y hardening del VPS |
 
 ## Excepciones deliberadas
@@ -72,3 +72,4 @@ Los aspectos (NixOS y Home Manager) viven en `flake.modules.nixos.<aspecto>` y `
 - **Hardware**: `import-tree` ignora `modules/_hardware/`; cada host importa su archivo por ruta. Las plantillas públicas son genéricas y no contienen UUIDs reales. Las plantillas de `enerbypc`, `enerbydev`, `enerbywork` y `enerbyserver` asumen Btrfs + swap LUKS + `boot.resumeDevice`; la de `enerbyservice` (VPS) usa ext4 sin hibernación por defecto.
 - **Inputs**: `nixpkgs`, `flake-parts`, `import-tree`, `home-manager`, `treefmt-nix`, `sops-nix` y `nix-flatpak` (este último solo lo usa el aspecto `gaming-geforcenow` de `enerbypc`).
 - **Secretos**: los archivos cifrados viven en `secrets/<host>/` con `.sops.yaml`; las claves privadas nunca están en el repo.
+- **Exposición interna de `enerbyserver`**: la interfaz LAN (`dendritic.lanInterface`) sólo abre SSH (22), Harmonia (5000) y NAS/Samba/NFS; Forgejo (3000), Grafana (3001), Prometheus (9090) y Loki (3100) quedan sólo por `tailscale0` (trusted, cifrado WireGuard) o loopback, sin HTTP plano en LAN. El export NFS se restringe a `dendritic.lanSubnet`; TLS extremo a extremo/proxy interno queda como mejora futura.
