@@ -135,6 +135,12 @@ sudo nixos-rebuild switch --flake .#<host>
 
 Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta instalar `/var/lib/sops-nix/key.txt`.
 
+### Permisos y consumo de secretos en `enerbyserver`
+
+- `server/grafana-admin` y `server/grafana-secret-key` son `grafana:grafana 0400`: el proceso de Grafana corre como `User=grafana` y los lee directamente con `$__file{/run/secrets/server/...}`.
+- `server/harmonia-cache-key` y `server/forgejo-runner-token` son `root:root 0400` a propósito. Harmonia y `forgejo-runner` usan `DynamicUser=true`; systemd (root) abre el archivo y lo entrega mediante `LoadCredential` (Harmonia: `sign-key-0` y `SIGN_KEY_PATHS=%d/sign-key-0`; runner: `server__connections__default__token_url`). El usuario dinámico no lee `/run/secrets/...` directamente; no cambiar el owner a `harmonia` ni al usuario del runner (puede no existir durante la activación de sops-nix y root-only es más restrictivo).
+- `scripts/ci/check-secret-consumers.sh` (sección 15 de `scripts/ci/check.sh`) evalúa rutas, unidades, `LoadCredential`, `SIGN_KEY_PATHS` y permisos, y falla si un secreto consumido no es legible por su servicio (lectura directa o `LoadCredential`). Sólo imprime metadatos, nunca valores.
+
 ## 4. `enerbyserver`: servicios
 
 ### Forgejo
@@ -149,12 +155,13 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
   - `uuid` → `modules/aspects/server-ci.nix` (`server.connections.default.uuid`; el placeholder actual es `00000000-...`).
   - `token` → cifrar en `secrets/server/example.yaml` con clave `forgejo-runner-token` (`sops secrets/server/example.yaml`).
   - Aplicar con `sudo nixos-rebuild switch --flake .#enerbyserver`.
+- El token se declara `root:root 0400` y systemd lo entrega al runner `DynamicUser` mediante `LoadCredential=server__connections__default__token_url:...`; el runner no lo lee directamente de `/run/secrets`.
 - El runner es Docker-only por defecto: label `docker:docker://node:24-bookworm` con `runtimes.host = false` y sin label `host:host` (el runtime host es root-equivalente y queda deshabilitado por seguridad; si se necesita, habilitarlo sólo con un runner/VM/usuario dedicado aislado). Los jobs Docker corren con acceso al daemon Docker: no confiar en PRs no revisados en este runner.
 
 ### Grafana / Prometheus / Loki / Alloy
 
 - URLs (sólo por Tailscale/loopback, nunca LAN): Grafana `http://enerbyserver:3001` (o `http://<tailscale-ip>:3001`), Prometheus `http://enerbyserver:9090` (o IP tailnet) y Loki `http://enerbyserver:3100` (API interna). El HTTP viaja cifrado por WireGuard dentro de Tailscale; no hay TLS propio ni apertura en LAN.
-- Usuario `admin`; contraseña y `secret_key` son valores aleatorios reales cifrados en sops y se leen de `/run/secrets/server/grafana-*`.
+- Usuario `admin`; contraseña y `secret_key` son valores aleatorios reales cifrados en sops y se leen de `/run/secrets/server/grafana-*`. Sus archivos son `grafana:grafana 0400` porque el proceso Grafana (`User=grafana`) los abre directamente con `$__file{}` (a diferencia de Harmonia/runner, que usan `LoadCredential`).
 - Datasources Prometheus y Loki provisionados; plugins `grafanaPlugins.prometheus` y `grafanaPlugins.loki` declarados (Grafana 13 los separó del paquete base).
 - Alloy lee el journal del sistema y lo envía a Loki (`127.0.0.1:3100`).
 
@@ -178,7 +185,7 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
     trusted-public-keys = [ "enerbyserver-cache-1:1HDsHk8Y90C3vDP4YAkyjM1G4XnRlFPiVXkC9TY798Y=" ];
   };
   ```
-- La clave privada de firma está en sops (`server/harmonia-cache-key`). Si se pierde, regenerar con `nix key generate-secret --key-name enerbyserver-cache-1` y actualizar la pública en clientes.
+- La clave privada de firma está en sops (`server/harmonia-cache-key`) como `root:root 0400`: el módulo NixOS de Harmonia la entrega mediante `LoadCredential=sign-key-0:/run/secrets/server/harmonia-cache-key` y `SIGN_KEY_PATHS=%d/sign-key-0`. Es systemd (root) quien abre el secreto; el servicio `DynamicUser` `harmonia` consume la credencial montada y no necesita permiso directo sobre `/run/secrets`. Si se pierde, regenerar con `nix key generate-secret --key-name enerbyserver-cache-1` y actualizar la pública en clientes.
 
 ## 5. `enerbyservice`: Dokploy
 
