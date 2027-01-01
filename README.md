@@ -36,10 +36,23 @@ sudo nixos-rebuild build --flake .#enerbydev
 
 > **Hardware**: `modules/_hardware/*.nix` contiene plantillas públicas sin UUIDs reales. En cada máquina se fusiona con la salida de `nixos-generate-config --show-hardware-config`, conservando `boot.initrd.luks.devices`, `swapDevices` y `boot.resumeDevice` (ver el [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar)). El repositorio público no debe contener claves privadas ni secretos; los secretos van cifrados con `sops` en `secrets/<host>/`.
 
+## Submódulos de documentación
+
+El clon por defecto (`git clone https://github.com/enerBydev/nixos-dendritic.git`) no inicializa submódulos. Para obtener esta documentación pública:
+
+```bash
+cd nixos-dendritic
+git submodule update --init docs/public
+```
+
+`docs/internal` es un submódulo privado por SSH (`git@github.com:enerBydev/nixos-dendritic-docs-internal.git`): inicialízalo con `git submodule update --init docs/internal` solo si tienes acceso y llave SSH. No uses `git clone --recurse-submodules` como opción por defecto: falla al intentar clonar `docs/internal` sin acceso; resérvalo para entornos con acceso a ambos repositorios.
+
+El CI público no inicializa submódulos y funciona sin `docs/internal`.
+
 ## Estado
 
 - NixOS 26.11, `flake-parts`, `import-tree`, Home Manager embebido, `treefmt-nix`, `sops-nix`, `nix-flatpak`.
 - Cinco hosts: `enerbypc` (incluye GeForceNOW Flatpak), `enerbydev` (incluye `gh`, `worktrunk` y Btrfs+hibernación), `enerbywork`, `enerbyserver`, `enerbyservice`.
 - Almacenamiento previsto: Btrfs + swap + hibernación en los puestos y servidor interno; VPS edge con ext4 sin hibernación por defecto (ver [storage-hibernation.md](storage-hibernation.md)).
 - Un usuario interactivo: `enerby`.
-- CI local reproducible en `scripts/ci/check.sh` (mismos pasos que `ci.yml`) y CI remoto verificado en GitHub Actions el 2026-12-31 UTC (ver [Validación y evidencias](validation.md#github-actions-remoto-2026-12-31-utc)); workflows en `.github/workflows/`.
+- CI local reproducible en `scripts/ci/check.sh` (mismos pasos que `ci.yml`) y CI remoto verificado en GitHub Actions el 2026-12-31 UTC (ver [Validación y evidencias](validation.md#github-actions-remoto-2026-12-31-utc)); workflows en `.github/workflows/` (`ci.yml`, `pr-policy.yml`, `host-build.yml`, `release-please.yml`, `sync-main-to-dev.yml` y `update-flake-lock.yml`).

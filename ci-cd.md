@@ -3,7 +3,8 @@
 ## Topología de ramas
 
 ```text
-feature/*, fix/*, docs/*, ci/*, test/*, chore/*, experiment/* ──PR──▶ dev
+feature/*, fix/*, docs/*, style/*, refactor/*, perf/*, test/*, build/*, ci/*, chore/*,
+experiment/*, dependabot/* y sync/main-to-dev-* ──PR──▶ dev
 dev ──PR──▶ qa/staging (QA temporal) ──PR──▶ main (estable)
 hotfix/* ──PR──▶ main ──back-merge──▶ dev
 release-please--branches--main* ──PR──▶ main (bot de versionado)
@@ -12,7 +13,7 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 - **`main`**: estable, protegida por el ruleset `proteccion-main`; solo admite merge commits (`allowed_merge_methods: ["merge"]`) desde `qa/staging`, `hotfix/*` o PR de release-please.
 - **`dev`**: integración, protegida por `proteccion-dev`; solo admite squash (`allowed_merge_methods: ["squash"]`) de ramas cortas.
 - **`qa/staging`**: temporal, protegida por `proteccion-qa-staging`; solo admite merge commits (`allowed_merge_methods: ["merge"]`) desde `dev` y se elimina tras promover a `main`. Su ruleset no incluye la regla `deletion`, por lo que puede borrarse tras la promoción; al recrearla se reejecuta el script.
-- Reglas verificadas por `scripts/ci/check-branch-policy.sh` y `.github/workflows/pr-policy.yml`.
+- Reglas verificadas por `scripts/ci/check-branch-policy.sh` y `.github/workflows/pr-policy.yml`: hacia `dev` se permiten `feature/*`, `fix/*`, `docs/*`, `style/*`, `refactor/*`, `perf/*`, `test/*`, `build/*`, `ci/*`, `chore/*`, `experiment/*`, `dependabot/*` y `sync/main-to-dev-*`; `qa/staging` solo acepta `dev`; `main` solo acepta `qa/staging`, `hotfix/*` o `release-please--branches--main*`.
 - `main`, `dev` y `qa/staging`: rulesets de repositorio activos (target `branch`, `bypass_actors=[]` sin bypass para admin) con `non_fast_forward` (sin force-push), PR obligatorio, conversaciones resueltas, 0 revisiones aprobatorias y checks strict `nix-validate` y `pr-policy` (GitHub Actions, `integration_id=15368`). `main` y `dev` incluyen además la regla `deletion` (sin borrado); `qa/staging` no la incluye para poder eliminarla tras promover a `main`. La API de rulesets sí permite restringir el método de merge por rama con `pull_request.parameters.allowed_merge_methods` (`merge` en `main`/`qa/staging`, `squash` en `dev`), así que el flujo queda impuesto técnicamente y no solo revisado en cada PR. La protección clásica antigua fue retirada (`GET .../branches/{branch}/protection` devuelve 404). Configuración reproducible y verificada con `scripts/github/configure-branch-protection.sh` (requiere `gh auth login`): es idempotente, aplica settings, labels y rulesets, verifica que los rulesets estén activos antes de retirar la protección clásica (sin ventana sin protección) y falla si la API no refleja lo configurado. El script deja `delete_branch_on_merge=false` para no borrar `dev` al mergear `dev -> qa/staging`. Con `bypass_actors=[]` los pushes directos a estas ramas quedan bloqueados también para el propietario/admin; todo cambio debe entrar por PR. `required_approving_review_count` es 0 para un repo unipersonal; subirlo cuando haya más revisores. `qa/staging` se elimina tras promover a `main` (`git push origin --delete qa/staging`), se recrea desde `dev` (`git switch -c qa/staging dev && git push -u origin qa/staging`) y se reejecuta el script para garantizar su ruleset y verificación.
 - Cada repo de documentación (`docs-public` y `docs-internal`) tiene su propio `CODEOWNERS` y debe tener también protección de rama propia (pendiente, issue #39 a fecha 2026-12-31); el `CODEOWNERS` del repo principal solo gobierna el puntero del submódulo.
 
@@ -122,21 +123,23 @@ nix develop
 ./scripts/ci/check.sh
 ```
 
-`scripts/ci/check.sh` replica los mismos pasos que el job `nix-validate` de `ci.yml`: formato, flake check, evaluación de los 5 hosts, check de configuración de release-please (`version.txt`/manifiesto/`CHANGELOG.md`), gitleaks, actionlint, yamllint (incluye `.github/workflows`, `.github/ISSUE_TEMPLATE`, `.github/dependabot.yml` y `.sops.yaml`), configuración de CI (`scripts/ci/check-ci-config.sh`: CODEOWNERS, pins SHA-40 de `uses:`, JSON de release y lógica de gitleaks/yamllint en `check.sh`, sección 17), consistencia de labels de GitHub (`scripts/ci/check-github-labels.sh`, sección 18), shellcheck, checks de privacidad y, si se definen `BASE_REF`/`HEAD_REF`/`PR_TITLE`, la política de PR. La sección 15 de gitleaks decide con `git rev-parse --is-inside-work-tree`: dentro de un repositorio git —incluidos worktrees de `worktrunk`/`git worktree`, donde `.git` es un archivo— ejecuta `gitleaks git` y escanea el historial; solo fuera de git usa `gitleaks dir`. Verificación local en el worktree `issue/37/dev` (2027-01-01 UTC): `git rev-parse --is-inside-work-tree` → `true` con `.git` archivo, `gitleaks git` escaneó **74 commits** sin fugas (`no leaks found`), `check-ci-config.sh` positivo OK y `VALIDACIÓN LOCAL COMPLETA: OK`; evidencia en `docs/internal/validation/issue-37-check-sh.txt`. El CI remoto está verificado en GitHub Actions (2026-12-31 UTC; ver [validation.md](validation.md#github-actions-remoto-2026-12-31-utc) y el run post-settings `53088718743` el 2027-01-01 UTC); los workflows públicos no clonan `docs/internal`.
+`scripts/ci/check.sh` replica los mismos pasos que el job `nix-validate` de `ci.yml`: formato, flake check, evaluación de los 5 hosts, check de configuración de release-please (`version.txt`/manifiesto/`CHANGELOG.md`), gitleaks, actionlint, yamllint (incluye `.github/workflows`, `.github/ISSUE_TEMPLATE`, `.github/dependabot.yml` y `.sops.yaml`), configuración de CI (`scripts/ci/check-ci-config.sh`: CODEOWNERS, pins SHA-40 de `uses:`, JSON de release y lógica de gitleaks/yamllint en `check.sh`, sección 17), consistencia de labels de GitHub (`scripts/ci/check-github-labels.sh`, sección 18), shellcheck, checks de privacidad y, si se definen `BASE_REF`/`HEAD_REF`/`PR_TITLE`, la política de PR. La sección 15 de gitleaks decide con `git rev-parse --is-inside-work-tree`: dentro de un repositorio git —incluidos worktrees de `worktrunk`/`git worktree`, donde `.git` es un archivo— ejecuta `gitleaks git` y escanea el historial; solo fuera de git usa `gitleaks dir`. Verificación local en el worktree `issue/37/dev` (2027-01-01 UTC): `git rev-parse --is-inside-work-tree` → `true` con `.git` archivo, `gitleaks git` escaneó **74 commits** sin fugas (`no leaks found`), `check-ci-config.sh` positivo OK y `VALIDACIÓN LOCAL COMPLETA: OK`; evidencia en `docs/internal/validation/issue-37-check-sh.txt`. En #38 (F-12) se alinearon documentación, política de ramas y plantilla host-change, con evidencia de greps, enlaces/anclas y matriz manual de `check-branch-policy.sh` en `docs/internal/validation/issue-38-docs-consistency.txt`. El CI remoto está verificado en GitHub Actions (2026-12-31 UTC; ver [validation.md](validation.md#github-actions-remoto-2026-12-31-utc) y el run post-settings `53088718743` el 2027-01-01 UTC); los workflows públicos no clonan `docs/internal`.
 
 ## Submódulos de documentación
 
 - `docs/public` → `https://github.com/enerBydev/nixos-dendritic-docs-public.git` (público).
 - `docs/internal` → `git@github.com:enerBydev/nixos-dendritic-docs-internal.git` (privado).
 
-El CI público no clona submódulos (`submodules: false` por defecto), por lo que funciona sin acceso a `docs/internal`. Para trabajar con documentación:
+El CI público no clona submódulos (`submodules: false` por defecto), por lo que funciona sin acceso a `docs/internal`. Para trabajar con documentación (opción por defecto, sin `--recurse-submodules`):
 
 ```bash
-git clone --recurse-submodules git@github.com:enerBydev/nixos-dendritic.git
-# o, si ya está clonado:
-git submodule update --init docs/public
-# docs/internal requiere acceso al repo privado:
+git clone git@github.com:enerBydev/nixos-dendritic.git   # o HTTPS
+cd nixos-dendritic
+git submodule update --init docs/public                  # submódulo público
+# Solo con acceso SSH/llave al repositorio privado:
 git submodule update --init docs/internal
 ```
+
+No uses `git clone --recurse-submodules` como opción por defecto: falla al intentar clonar `docs/internal` (submódulo privado por SSH, `git@github.com:enerBydev/nixos-dendritic-docs-internal.git`) si no tienes llave/acceso; resérvalo solo para entornos con acceso a ambos repositorios de documentación.
 
 Editar documentación en `docs/public` o `docs/internal` es un commit en su propio repo (submódulo); luego se actualiza el puntero en el repo principal con un PR a `dev`.
