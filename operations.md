@@ -31,7 +31,8 @@ sirve para actualizar un host ya instalado (ver
 
 2. **Clonar el repo en `/mnt/etc/nixos`.** El clon por defecto no inicializa
    submódulos (`docs/internal` es privado y no hace falta para evaluar o
-   instalar; el CI público tampoco lo clona):
+   instalar; en CI `ci.yml` inicializa solo `docs/public` por HTTPS y no clona
+   `docs/internal`):
 
    ```bash
    sudo mkdir -p /mnt/etc

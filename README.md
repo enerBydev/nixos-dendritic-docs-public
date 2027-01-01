@@ -47,7 +47,7 @@ git submodule update --init docs/public
 
 `docs/internal` es un submódulo privado por SSH (`git@github.com:enerBydev/nixos-dendritic-docs-internal.git`): inicialízalo con `git submodule update --init docs/internal` solo si tienes acceso y llave SSH. No uses `git clone --recurse-submodules` como opción por defecto: falla al intentar clonar `docs/internal` sin acceso; resérvalo para entornos con acceso a ambos repositorios.
 
-El CI público no inicializa submódulos y funciona sin `docs/internal`.
+El CI público (`ci.yml`) inicializa solo este submódulo público por HTTPS (`git submodule update --init --depth 1 docs/public`) para los checks que leen la documentación; `docs/internal` (privado por SSH) no se clona.
 
 ## CI y protección de la documentación
 
