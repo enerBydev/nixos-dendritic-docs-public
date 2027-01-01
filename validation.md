@@ -20,7 +20,7 @@ Detalles verificados:
 - El PR #124 se mergeó con squash el 2026-12-31T23:14:07Z en `dev` `943d50e`; GitHub reporta los checks `nix-validate` y `pr-policy` en `SUCCESS`, y la protección de `main`, `dev` y `qa/staging` exige ambos checks en modo strict.
 - El run de push [53053878327](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053878327) ejecutó el checkout público sin submódulos y terminó con `VALIDACIÓN LOCAL COMPLETA: OK` (treefmt, flake check, evaluación de los 5 hosts, gitleaks con `52 commits scanned` / `no leaks found`, actionlint, yamllint, shellcheck y checks de privacidad).
 - El run de `Host Build (manual)` [53054322951](https://github.com/enerBydev/nixos-dendritic/actions/runs/53054322951) se lanzó con `gh workflow run host-build.yml --ref dev -f host=enerbyservice` y construyó `/nix/store/jjdwmfdsj9jsp15mly7z3sm90aq8819q-nixos-system-enerbyservice-26.11.20261228.c0e0185` en ~1m14s. `host-build.yml` sigue siendo manual y sólo se ejecutó remotamente para `enerbyservice`.
-- `release-please.yml` y `sync-main-to-dev.yml` no se han verificado de extremo a extremo en esta ronda: dependen del token y de la cadena de versionado/back-merge (issues #29–#32).
+- `release-please.yml` y `sync-main-to-dev.yml` no se han verificado de extremo a extremo en esta ronda: el secret `RELEASE_PLEASE_TOKEN` ya está configurado y los workflows fallan rápido si falta (#29), pero la cadena de versionado/back-merge sigue pendiente (issues #30–#32).
 
 ## Ronda inicial de validación local (2026-12-30 UTC, histórica)
 
