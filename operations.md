@@ -65,9 +65,15 @@ sirve para actualizar un host ya instalado (ver
 4. **Fusionar y revisar el hardware (no copiarlo en bloque) e instalarlo con
    `scripts/use-local-hardware.sh`.** Revisa que el hardware generado incluya
    los `fileSystems` reales, `boot.initrd.luks.devices` de los filesystems LUKS
-   y `swapDevices`; añade la swap LUKS que falte, `boot.resumeDevice` y, para
-   swapfile Btrfs, `resume_offset` en `boot.kernelParams` (ver
-   [Fusionar LUKS, swap y `boot.resumeDevice` al provisionar](#fusionar-luks-swap-y-bootresumedevice-al-provisionar)).
+   y `swapDevices`; añade la swap LUKS que falte y `boot.resumeDevice`. Para
+   **swapfile Btrfs** en una instalación nueva, crea el archivo antes de
+   calcular el offset (NixOS lo reutiliza al arrancar):
+   `sudo mkdir -p /mnt/swap && sudo btrfs filesystem mkswapfile --size 16G /mnt/swap/swapfile`,
+   calcula `sudo btrfs inspect-internal map-swapfile -r /mnt/swap/swapfile` y pon
+   ese valor en `boot.kernelParams = [ "resume_offset=<n>" ]` con
+   `swapDevices = [ { device = "/swap/swapfile"; size = 16384; } ];` (ver
+   [Fusionar LUKS, swap y `boot.resumeDevice` al provisionar](#fusionar-luks-swap-y-bootresumedevice-al-provisionar)
+   y [storage-hibernation.md](storage-hibernation.md)).
    Conserva de la plantilla `modules/_hardware/<host>.nix` el loader/imports
    correspondiente (`imports = [ ./common-btrfs.nix ];` en `enerbypc`,
    `enerbydev`, `enerbywork` y `enerbyserver`, o GRUB ext4 en `enerbyservice`).
@@ -80,7 +86,7 @@ sirve para actualizar un host ya instalado (ver
    sudoedit /mnt/hardware-<host>.local.nix   # fusionar fileSystems/LUKS/swap/resumeDevice reales
    cd /mnt/etc/nixos
    sudo ./scripts/use-local-hardware.sh --allow-real-hardware <host> /mnt/hardware-<host>.local.nix
-   git ls-files -v modules/_hardware/<host>.nix   # debe empezar por S (skip-worktree)
+   sudo git ls-files -v modules/_hardware/<host>.nix   # debe empezar por S (skip-worktree)
    ```
 
    El script evalúa el flake con el Nix del live
@@ -90,11 +96,13 @@ sirve para actualizar un host ya instalado (ver
    verifica `S`; avisa si falta `boot.resumeDevice` con swap/Btrfs. No hace falta
    `nixos-enter` para este paso (el sistema destino aún no está instalado); si
    el Nix del live no tiene flakes activados, prefija
-   `sudo NIX_CONFIG='experimental-features = nix-command flakes'`. Si el origen
-   no tuviera UUIDs reales (caso raro), omite `--allow-real-hardware`; con UUIDs
-   reales es obligatorio confirmar y **no** ejecutar `git add -f` sobre
-   `modules/_hardware/<host>.nix` (ver
-   [Hardware local y `skip-worktree`](#hardware-local-y-skip-worktree)).
+   `sudo NIX_CONFIG='experimental-features = nix-command flakes'`. El clon en
+   `/mnt/etc/nixos` es propiedad de root en la ISO: ejecuta como root (`sudo`)
+   todos los comandos de git/script sobre él; tras el primer arranque normaliza
+   la propiedad a `enerby` (ver paso 6). Si el origen no tuviera UUIDs reales
+   (caso raro), omite `--allow-real-hardware`; con UUIDs reales es obligatorio
+   confirmar y **no** ejecutar `git add -f` sobre `modules/_hardware/<host>.nix`
+   (ver [Hardware local y `skip-worktree`](#hardware-local-y-skip-worktree)).
 
 5. **Instalar el sistema en `/mnt` con `nixos-install`:**
 
@@ -121,9 +129,10 @@ sirve para actualizar un host ya instalado (ver
    ```
 
    Ver [Bootstrap de contraseña de enerby](#bootstrap-de-contraseña-de-enerby).
-   Tras el primer arranque, verifica:
+   Tras el primer arranque, normaliza la propiedad del checkout y verifica:
 
    ```bash
+   sudo chown -R enerby:users /etc/nixos   # permite operar como enerby (git, checks, pull)
    nixos-version
    git -C /etc/nixos ls-files -v modules/_hardware/<host>.nix   # empieza por S
    swapon --show
@@ -156,7 +165,7 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 - `scripts/use-local-hardware.sh` valida que `<host>` exista en `nixosConfigurations` del flake (sin lista hardcodeada), comprueba que el origen parezca una configuración de hardware NixOS (`fileSystems` o `boot`), copia a `modules/_hardware/<host>.nix`, ejecuta `git update-index --skip-worktree` y verifica que `git ls-files -v` muestre la marca `S`.
 - **UUIDs reales**: el script rechaza orígenes con UUIDs reales (distintos del UUID cero) salvo que se pase `--allow-real-hardware`. Ese flag confirma que el hardware es local y **no se commiteará**; no ejecutes `git add -f` sobre `modules/_hardware/<host>.nix`. El CI inspecciona el contenido del índice git de `modules/_hardware/*.nix` (`scripts/ci/check-tracked-hardware.sh`) y falla si hay UUIDs reales stageados, pero no rompe con el hardware local en `skip-worktree`.
 - **Hibernación**: `nixos-generate-config` no genera `boot.resumeDevice` (y no detecta el swap LUKS para reanudar). El script imprime un `WARNING` si el origen tiene `swapDevices` no vacío o `fsType = "btrfs"` sin `boot.resumeDevice`; añade el mapper de swap y, para swapfile Btrfs, `resume_offset` en `boot.kernelParams`. Al fusionar, conserva también los `boot.initrd.luks.devices` generados. Ver [storage-hibernation.md](storage-hibernation.md) y la sección siguiente.
-- **`skip-worktree` y actualizaciones**: el índice git conserva la plantilla pública, pero el estado es local. Antes de `git pull` o `git merge` que toquen `modules/_hardware/`, respalda el hardware real fuera del repo, desmarca `skip-worktree`, restaura el placeholder del índice y, después del pull, vuelve a instalar el hardware local:
+- **`skip-worktree` y actualizaciones**: el índice git conserva la plantilla pública, pero el estado es local. Ejecuta estos comandos como propietario del checkout (`enerby` tras `sudo chown -R enerby:users /etc/nixos` en un host recién instalado) o prefíjalos con `sudo` si el clon sigue siendo de root. Antes de `git pull` o `git merge` que toquen `modules/_hardware/`, respalda el hardware real fuera del repo, desmarca `skip-worktree`, restaura el placeholder del índice y, después del pull, vuelve a instalar el hardware local:
   ```bash
   cp modules/_hardware/<host>.nix /ruta/segura/hardware-<host>.local.nix
   git update-index --no-skip-worktree modules/_hardware/<host>.nix
@@ -209,7 +218,8 @@ boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 - Comprueba la fusión antes de instalar (`nixos-install`) o cambiar (`nixos-rebuild switch`):
   ```bash
   cd /mnt/etc/nixos   # o /etc/nixos en un host ya instalado
-  nix eval --json .#nixosConfigurations.<host>.config --apply 'c: {
+  # En la ISO el clon es de root (usa sudo); en un host instalado puede omitirse si es de enerby.
+  sudo nix eval --json .#nixosConfigurations.<host>.config --apply 'c: {
     resume = c.boot.resumeDevice;
     luks = builtins.attrNames c.boot.initrd.luks.devices;
     swap = map (s: s.device) c.swapDevices;

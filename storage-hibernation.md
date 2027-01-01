@@ -49,7 +49,7 @@ boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 - El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; `swapon --show` muestra el dispositivo de bloque subyacente, del que el mapper es symlink). En initrd, NixOS desbloquea el LUKS con el keyfile configurado (`boot.initrd.luks.devices.<nombre>.keyFile`) antes de reanudar, por lo que debes definir también las entradas reales de `boot.initrd.luks.devices` (`device = "/dev/disk/by-uuid/<uuid-swap>"`, `keyFile = ...`) al provisionar; `nixos-generate-config` no las detecta para la swap LUKS ni genera `boot.resumeDevice` (ver [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar)).
 - La swap cifrada con LUKS protege la imagen de hibernación en disco.
 - Tamaño recomendado: al menos la RAM instalada (la imagen se comprime, pero conviene margen).
-- Verificar tras la instalación (`nixos-install`) o tras el `switch` de un host existente:
+- Verificar tras reiniciar en el host instalado (si se usó `nixos-install`) o tras el `switch` de un host existente:
 
 ```bash
 swapon --show
@@ -78,6 +78,8 @@ Calcular `<n>` en el host, con el swapfile ya montado/creado:
 ```bash
 sudo btrfs inspect-internal map-swapfile -r /swap/swapfile
 ```
+
+En una instalación nueva desde la ISO el swapfile aún no existe antes de `nixos-install`: créalo en el sistema montado en `/mnt` (`sudo mkdir -p /mnt/swap && sudo btrfs filesystem mkswapfile --size 16G /mnt/swap/swapfile`), calcula el offset con `sudo btrfs inspect-internal map-swapfile -r /mnt/swap/swapfile` e incluye `resume_offset` en `boot.kernelParams` antes de instalar; NixOS reutiliza el archivo tras el primer arranque. En un host ya instalado donde falte el swapfile, deja que NixOS lo cree con el `size` indicado, calcula el offset con el sistema arrancado y añade `resume_offset` en el siguiente `switch`.
 
 Ese valor ya está en las unidades que espera `/sys/power/resume_offset` (depende del tamaño de página del sistema), por lo que se usa tal cual en `resume_offset=`. El `boot.resumeDevice` es el dispositivo Btrfs que contiene el archivo, no el archivo. Si el sistema Btrfs está dentro de LUKS, la imagen queda cifrada; si no, queda en claro en disco.
 
