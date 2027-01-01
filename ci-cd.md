@@ -20,7 +20,7 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 
 | Workflow | Disparador | Función |
 |---|---|---|
-| `ci.yml` | push/PR a `dev`, `main`, `qa/staging`; manual | Instala Nix (DeterminateSystems/nix-installer-action v23), ejecuta `nix develop --command ./scripts/ci/check.sh`: treefmt, `nix flake check --no-build`, eval de los 5 hosts, gitleaks, actionlint, yamllint, shellcheck |
+| `ci.yml` | push/PR a `dev`, `main`, `qa/staging`; manual | Instala Nix (DeterminateSystems/nix-installer-action v23), ejecuta `nix develop --command ./scripts/ci/check.sh`: treefmt, `nix flake check --no-build`, eval de los 5 hosts, check de configuración de release-please, gitleaks, actionlint, yamllint, shellcheck |
 | `pr-policy.yml` | PR a `dev`, `main`, `qa/staging` | Valida topología de ramas y título Conventional Commits |
 | `host-build.yml` | manual (`workflow_dispatch` con input `host`) | Construye el toplevel NixOS del host elegido en Ubuntu con Nix (`enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver` o `enerbyservice`) |
 | `release-please.yml` | `workflow_run` de CI exitoso en `main` | Ejecuta release-please v5.0.3 y propone PR de release/tag `vX.Y.Z` |
@@ -28,12 +28,14 @@ release-please--branches--main* ──PR──▶ main (bot de versionado)
 
 `dependabot.yml` actualiza semanalmente las GitHub Actions hacia `dev`.
 
-**Estado verificado (2026-12-31 UTC):** el CI remoto está operativo y ejecutado en `enerBydev/nixos-dendritic`. Sobre `dev` `943d50e`: push [53053878327](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053878327) (`ci.yml`/`nix-validate`, success), PR #124 con CI [53053566502](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566502) y PR Policy [53053566491](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566491) (ambos success y checks obligatorios), `workflow_dispatch` de CI [53047628160](https://github.com/enerBydev/nixos-dendritic/actions/runs/53047628160) (success) y `Host Build (manual)` [53054322951](https://github.com/enerBydev/nixos-dendritic/actions/runs/53054322951) sobre `enerbyservice` (success). `release-please.yml` y `sync-main-to-dev.yml` aún no se han verificado de extremo a extremo (issues #30–#32; el secret `RELEASE_PLEASE_TOKEN` ya está configurado en #29). Evidencia completa en [validation.md](validation.md#github-actions-remoto-2026-12-31-utc).
+**Estado verificado (2026-12-31 UTC):** el CI remoto está operativo y ejecutado en `enerBydev/nixos-dendritic`. Sobre `dev` `943d50e`: push [53053878327](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053878327) (`ci.yml`/`nix-validate`, success), PR #124 con CI [53053566502](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566502) y PR Policy [53053566491](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053566491) (ambos success y checks obligatorios), `workflow_dispatch` de CI [53047628160](https://github.com/enerBydev/nixos-dendritic/actions/runs/53047628160) (success) y `Host Build (manual)` [53054322951](https://github.com/enerBydev/nixos-dendritic/actions/runs/53054322951) sobre `enerbyservice` (success). El contrato de versionado (`version.txt` y su check CI) se resolvió en #30; `release-please.yml` y `sync-main-to-dev.yml` aún no se han verificado de extremo a extremo (issues #31–#32; el secret `RELEASE_PLEASE_TOKEN` ya está configurado en #29). Evidencia completa en [validation.md](validation.md#github-actions-remoto-2026-12-31-utc).
 
 ## Versionado
 
 - `release-please-config.json` (`release-type: simple`, `include-v-in-tag`, changelog `CHANGELOG.md`).
+- `version.txt` en la raíz (`0.1.0`) es la fuente de versión que actualiza release-please con la estrategia `simple`; debe coincidir con `.release-please-manifest.json` y con un encabezado `## [<versión>]` de `CHANGELOG.md`.
 - `.release-please-manifest.json`: versión actual `0.1.0`.
+- `scripts/ci/check-release-config.sh` (integrado en `scripts/ci/check.sh` como sección 6, antes de gitleaks) valida que la configuración es JSON con `release-type: simple`, `packages."."`, `changelog-path` coherente (`CHANGELOG.md`) si existe, que `version.txt` existe con SemVer válido, coincide exactamente con el manifiesto y tiene encabezado en `CHANGELOG.md`; admite una ruta de repo opcional para pruebas negativas en copia temporal. Lee los JSON con `nix eval` (sin depender de jq del host) y no ejecuta release-please ni crea tags/releases.
 - Convención: mientras sea `0.x` (`bump-minor-pre-major: true`), `feat` y `BREAKING CHANGE` incrementan minor y `fix` incrementa patch; a partir de `1.0`, `BREAKING CHANGE` incrementa major.
 - Tags `vX.Y.Z`; releases en GitHub con notas generadas.
 
@@ -58,7 +60,7 @@ Los repositorios `enerBydev/nixos-dendritic` (público), `enerBydev/nixos-dendri
      gh auth token | gh secret set RELEASE_PLEASE_TOKEN --repo enerBydev/nixos-dendritic
      gh secret list --repo enerBydev/nixos-dendritic  # solo nombre/fecha, nunca el valor
      ```
-     Al rotar o sustituir el token, repetir `gh secret set` con el nuevo valor y comprobar los workflows de release/back-merge. La verificación de extremo a extremo de `release-please.yml` y `sync-main-to-dev.yml` sigue pendiente (issues #30–#32); la configuración del secret no implica que release-please/back-merge estén probados end-to-end.
+     Al rotar o sustituir el token, repetir `gh secret set` con el nuevo valor y comprobar los workflows de release/back-merge. El contrato de versionado (`version.txt` y su check CI) se resolvió en #30; la verificación de extremo a extremo de `release-please.yml` y `sync-main-to-dev.yml` sigue pendiente (issues #31–#32); la configuración del secret no implica que release-please/back-merge estén probados end-to-end.
 5. Verificación manual opcional con `gh api` (el script ya la realiza):
    ```bash
    gh api repos/enerBydev/nixos-dendritic/branches/main/protection
@@ -78,7 +80,7 @@ nix develop
 ./scripts/ci/check.sh
 ```
 
-`scripts/ci/check.sh` replica los mismos pasos que el job `nix-validate` de `ci.yml`: formato, flake check, evaluación de los 5 hosts, gitleaks, actionlint, yamllint, shellcheck, checks de privacidad y, si se definen `BASE_REF`/`HEAD_REF`/`PR_TITLE`, la política de PR. El CI remoto está verificado en GitHub Actions (2026-12-31 UTC; ver [validation.md](validation.md#github-actions-remoto-2026-12-31-utc)); los workflows públicos no clonan `docs/internal`.
+`scripts/ci/check.sh` replica los mismos pasos que el job `nix-validate` de `ci.yml`: formato, flake check, evaluación de los 5 hosts, check de configuración de release-please (`version.txt`/manifiesto/`CHANGELOG.md`), gitleaks, actionlint, yamllint, shellcheck, checks de privacidad y, si se definen `BASE_REF`/`HEAD_REF`/`PR_TITLE`, la política de PR. El CI remoto está verificado en GitHub Actions (2026-12-31 UTC; ver [validation.md](validation.md#github-actions-remoto-2026-12-31-utc)); los workflows públicos no clonan `docs/internal`.
 
 ## Submódulos de documentación
 

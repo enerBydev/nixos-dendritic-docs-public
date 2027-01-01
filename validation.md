@@ -20,7 +20,7 @@ Detalles verificados:
 - El PR #124 se mergeó con squash el 2026-12-31T23:14:07Z en `dev` `943d50e`; GitHub reporta los checks `nix-validate` y `pr-policy` en `SUCCESS`, y la protección de `main`, `dev` y `qa/staging` exige ambos checks en modo strict.
 - El run de push [53053878327](https://github.com/enerBydev/nixos-dendritic/actions/runs/53053878327) ejecutó el checkout público sin submódulos y terminó con `VALIDACIÓN LOCAL COMPLETA: OK` (treefmt, flake check, evaluación de los 5 hosts, gitleaks con `52 commits scanned` / `no leaks found`, actionlint, yamllint, shellcheck y checks de privacidad).
 - El run de `Host Build (manual)` [53054322951](https://github.com/enerBydev/nixos-dendritic/actions/runs/53054322951) se lanzó con `gh workflow run host-build.yml --ref dev -f host=enerbyservice` y construyó `/nix/store/jjdwmfdsj9jsp15mly7z3sm90aq8819q-nixos-system-enerbyservice-26.11.20261228.c0e0185` en ~1m14s. `host-build.yml` sigue siendo manual y sólo se ejecutó remotamente para `enerbyservice`.
-- `release-please.yml` y `sync-main-to-dev.yml` no se han verificado de extremo a extremo en esta ronda: el secret `RELEASE_PLEASE_TOKEN` ya está configurado y los workflows fallan rápido si falta (#29), pero la cadena de versionado/back-merge sigue pendiente (issues #30–#32).
+- `release-please.yml` y `sync-main-to-dev.yml` no se han verificado de extremo a extremo en esta ronda: el contrato de versionado (`version.txt` y su check CI) se resolvió en #30, el secret `RELEASE_PLEASE_TOKEN` ya está configurado y los workflows fallan rápido si falta (#29), pero la cadena de release/tag y back-merge sigue pendiente (issues #31–#32).
 
 ## Ronda inicial de validación local (2026-12-30 UTC, histórica)
 
@@ -53,3 +53,10 @@ No se construyó el cierre completo de `enerbypc` (dry-run actual: 2.7 GiB desca
 - `nix develop --command ./scripts/ci/check.sh`: **VALIDACIÓN LOCAL COMPLETA: OK** (mismos pasos que el job `nix-validate` de `ci.yml`).
 
 Evidencia cruda y decisiones completas: repositorio privado `docs/internal` (`validation/`, `decisions/classify/`); los runs remotos y sus URLs son públicos en GitHub Actions.
+
+## Remediación Issue #30 / F-04 (2027-01-01 UTC)
+
+- `release-please-config.json` usa `release-type: simple`, estrategia que exige `version.txt` (`createIfMissing: false`). Se añadió `version.txt` en la raíz con `0.1.0` y salto de línea final, coherente con `.release-please-manifest.json` (`{".": "0.1.0"}`) y con el encabezado `## [0.1.0] - 2026-12-30` de `CHANGELOG.md`; no se modificaron configuración, manifiesto ni CHANGELOG.
+- Nuevo check `scripts/ci/check-release-config.sh`, integrado en `scripts/ci/check.sh` como sección 6 (antes de gitleaks; numeración 1..21): valida JSON de configuración/manifiesto, `release-type == "simple"`, `packages."."`, `changelog-path` coherente (`CHANGELOG.md`) si existe, `version.txt` presente con SemVer válido, coincidencia exacta con el manifiesto y encabezado `## [<versión>]` en `CHANGELOG.md`. Lee los JSON con `nix eval` (sin jq del host) y acepta una ruta de repo opcional para pruebas negativas en copia temporal.
+- Resultado real en copia temporal: positivo `OK release-please: release-type=simple, version.txt=0.1.0, manifiesto=0.1.0, changelog=CHANGELOG.md` (rc=0); negativos sin `version.txt` (`ERROR: release-type 'simple' exige 'version.txt' en la raíz (no existe).`), versión no coincidente, SemVer inválido y CHANGELOG sin encabezado fallan con rc=1. También se comprobó que omitir `changelog-path` no falla y que `release-type: node` falla.
+- No se ejecutó release-please ni se creó tag/release (issue #31); el back-merge sigue pendiente (issue #32). Evidencia cruda en `docs/internal/validation/issue-30-version-file.txt`; el detalle de este cambio no altera la evaluación Nix (drvPaths 5/5 idénticos a `dev` `b27d357`).
