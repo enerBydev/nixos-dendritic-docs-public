@@ -49,6 +49,10 @@ git submodule update --init docs/public
 
 El CI público no inicializa submódulos y funciona sin `docs/internal`.
 
+## CI y protección de la documentación
+
+`docs/public` tiene CI propio `Docs CI` (`.github/workflows/ci.yml`, job `docs-validate`) que ejecuta `python3 scripts/check-docs.py` para validar enlaces relativos y anclas, `.github/CODEOWNERS` y la ausencia de UUIDs reales o rutas `/dev/dm-N` en la documentación pública. La rama `main` está protegida por el ruleset `proteccion-docs-main` (PR obligatorio, merge commit y check strict `docs-validate`); la configuración se aplica y verifica con `scripts/github/configure-docs-protection.sh` en el repo principal. El submódulo privado `docs/internal` usa el mismo CI con `--private` (permite datos reales de hardware); su branch protection está limitada por el plan gratuito de GitHub (la API devuelve HTTP 403) y se complementa con repositorio privado, `CODEOWNERS` y revisión en el repo principal. Detalle en [CI/CD, ramas y releases](ci-cd.md#ci-y-protección-de-los-repositorios-de-documentación).
+
 ## Estado
 
 - NixOS 26.11, `flake-parts`, `import-tree`, Home Manager embebido, `treefmt-nix`, `sops-nix`, `nix-flatpak`.
@@ -56,3 +60,4 @@ El CI público no inicializa submódulos y funciona sin `docs/internal`.
 - Almacenamiento previsto: Btrfs + swap + hibernación en los puestos y servidor interno; VPS edge con ext4 sin hibernación por defecto (ver [storage-hibernation.md](storage-hibernation.md)).
 - Un usuario interactivo: `enerby`.
 - CI local reproducible en `scripts/ci/check.sh` (mismos pasos que `ci.yml`) y CI remoto verificado en GitHub Actions el 2026-12-31 UTC (ver [Validación y evidencias](validation.md#github-actions-remoto-2026-12-31-utc)); workflows en `.github/workflows/` (`ci.yml`, `pr-policy.yml`, `host-build.yml`, `release-please.yml`, `sync-main-to-dev.yml` y `update-flake-lock.yml`).
+- Esta documentación pública tiene CI propio `Docs CI` (`docs-validate`) y la rama `main` protegida por el ruleset `proteccion-docs-main` (ver [CI y protección de la documentación](#ci-y-protección-de-la-documentación)).
