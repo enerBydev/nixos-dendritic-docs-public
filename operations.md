@@ -2,20 +2,156 @@
 
 ## 1. Provisionar un host nuevo y hardware local
 
+### Instalar un host nuevo desde ISO/minimal
+
+Procedimiento para instalar NixOS en un disco vacío desde la ISO/minimal. No
+sirve para actualizar un host ya instalado (ver
+[Actualizar un host existente](#actualizar-un-host-existente)).
+
+1. **Arrancar la ISO/minimal y montar el destino en `/mnt`.** Conecta la red,
+   particiona el disco (GPT + ESP/`/boot`, raíz y swap; para `enerbyservice`,
+   ext4 sin LUKS ni hibernación) y monta los sistemas de archivos en `/mnt`.
+   En los hosts con LUKS + Btrfs abre los contenedores y monta los subvolúmenes
+   `@`, `@home` y `@nix` en `/mnt`, `/mnt/home` y `/mnt/nix` (más
+   `/mnt/boot`); ejemplo orientativo (sustituye los placeholders y dispositivos
+   por los reales):
+
+   ```bash
+   sudo cryptsetup luksOpen /dev/disk/by-uuid/<uuid-root> luks-root
+   sudo mount -o subvol=@,compress=zstd,noatime /dev/mapper/luks-root /mnt
+   sudo mkdir -p /mnt/home /mnt/nix /mnt/boot
+   sudo mount -o subvol=@home,compress=zstd,noatime /dev/mapper/luks-root /mnt/home
+   sudo mount -o subvol=@nix,compress=zstd,noatime /dev/mapper/luks-root /mnt/nix
+   sudo mount /dev/disk/by-label/boot /mnt/boot
+   ```
+
+   Ajusta el esquema al host y a [storage-hibernation.md](storage-hibernation.md);
+   no continúes hasta que `/mnt`, `/mnt/boot` (y `/mnt/home`/`/mnt/nix` si son
+   Btrfs) estén montados.
+
+2. **Clonar el repo en `/mnt/etc/nixos`.** El clon por defecto no inicializa
+   submódulos (`docs/internal` es privado y no hace falta para evaluar o
+   instalar; el CI público tampoco lo clona):
+
+   ```bash
+   sudo mkdir -p /mnt/etc
+   sudo git clone https://github.com/enerBydev/nixos-dendritic.git /mnt/etc/nixos
+   # Opcional (solo documentación pública):
+   sudo git -C /mnt/etc/nixos submodule update --init docs/public
+   ```
+
+   Si la ISO minimal no incluye `git`, úsalo temporalmente desde el live
+   (`nix-shell -p git` o `nix shell nixpkgs#git -c ...`) sin instalarlo en el
+   sistema destino. No uses `git clone --recurse-submodules` por defecto: falla
+   al intentar clonar `docs/internal` sin llave/acceso SSH.
+
+3. **Generar el hardware real en `/mnt/etc/nixos/hardware-configuration.nix`.**
+   Con el sistema destino montado en `/mnt`:
+
+   ```bash
+   sudo nixos-generate-config --root /mnt
+   # Alternativa que no crea configuration.nix:
+   # sudo nixos-generate-config --root /mnt --show-hardware-config \
+   #   | sudo tee /mnt/etc/nixos/hardware-configuration.nix >/dev/null
+   ```
+
+   `--root /mnt` escribe `/mnt/etc/nixos/hardware-configuration.nix` y, si no
+   existe, un `/mnt/etc/nixos/configuration.nix` de plantilla que **no** usa el
+   flake (puedes borrarlo o dejarlo sin trackear; no lo añadas al repo).
+   `hardware-configuration.nix` queda sin trackear; el hardware local se guarda
+   en `modules/_hardware/<host>.nix` con `skip-worktree` (ver
+   [Hardware local y `skip-worktree`](#hardware-local-y-skip-worktree)).
+
+4. **Fusionar y revisar el hardware (no copiarlo en bloque) e instalarlo con
+   `scripts/use-local-hardware.sh`.** Revisa que el hardware generado incluya
+   los `fileSystems` reales, `boot.initrd.luks.devices` de los filesystems LUKS
+   y `swapDevices`; añade la swap LUKS que falte, `boot.resumeDevice` y, para
+   swapfile Btrfs, `resume_offset` en `boot.kernelParams` (ver
+   [Fusionar LUKS, swap y `boot.resumeDevice` al provisionar](#fusionar-luks-swap-y-bootresumedevice-al-provisionar)).
+   Conserva de la plantilla `modules/_hardware/<host>.nix` el loader/imports
+   correspondiente (`imports = [ ./common-btrfs.nix ];` en `enerbypc`,
+   `enerbydev`, `enerbywork` y `enerbyserver`, o GRUB ext4 en `enerbyservice`).
+   Trabaja sobre una copia fuera del repo y pásala al script desde el repo
+   montado en `/mnt/etc/nixos`:
+
+   ```bash
+   sudo cp /mnt/etc/nixos/modules/_hardware/<host>.nix /mnt/hardware-<host>.local.nix
+   sudo cp /mnt/etc/nixos/hardware-configuration.nix /mnt/hardware-<host>.generated.nix
+   sudoedit /mnt/hardware-<host>.local.nix   # fusionar fileSystems/LUKS/swap/resumeDevice reales
+   cd /mnt/etc/nixos
+   sudo ./scripts/use-local-hardware.sh --allow-real-hardware <host> /mnt/hardware-<host>.local.nix
+   git ls-files -v modules/_hardware/<host>.nix   # debe empezar por S (skip-worktree)
+   ```
+
+   El script evalúa el flake con el Nix del live
+   (`nix eval ... nixosConfigurations`) contra `/mnt/etc/nixos`, valida que
+   `<host>` exista, comprueba que el origen parezca hardware NixOS (`fileSystems`
+   o `boot`), copia a `modules/_hardware/<host>.nix`, marca `skip-worktree` y
+   verifica `S`; avisa si falta `boot.resumeDevice` con swap/Btrfs. No hace falta
+   `nixos-enter` para este paso (el sistema destino aún no está instalado); si
+   el Nix del live no tiene flakes activados, prefija
+   `sudo NIX_CONFIG='experimental-features = nix-command flakes'`. Si el origen
+   no tuviera UUIDs reales (caso raro), omite `--allow-real-hardware`; con UUIDs
+   reales es obligatorio confirmar y **no** ejecutar `git add -f` sobre
+   `modules/_hardware/<host>.nix` (ver
+   [Hardware local y `skip-worktree`](#hardware-local-y-skip-worktree)).
+
+5. **Instalar el sistema en `/mnt` con `nixos-install`:**
+
+   ```bash
+   sudo nixos-install --flake /mnt/etc/nixos#<host>
+   ```
+
+   `nixos-install` copia Nix y el sistema al disco montado en `/mnt` e instala
+   el bootloader; pide la contraseña de root (puedes añadir
+   `--no-root-passwd` si no quieres contraseña de root; SSH root está
+   deshabilitado). No ejecutes `nixos-rebuild` desde el live para instalar en
+   `/mnt`: ese comando actúa sobre el sistema en ejecución (la ISO), no sobre el
+   destino. Si `nixos-install` falla por red o descarga, es idempotente y puedes
+   repetirlo.
+
+6. **Bootstrap de contraseña de `enerby` y reinicio.** Con el sistema ya
+   instalado en `/mnt` y antes del primer arranque:
+
+   ```bash
+   sudo nixos-enter --root /mnt -c 'passwd enerby'
+   sudo nixos-enter --root /mnt -c 'grep "^enerby:" /etc/shadow'   # debe mostrar hash
+   sudo umount -R /mnt
+   sudo reboot
+   ```
+
+   Ver [Bootstrap de contraseña de enerby](#bootstrap-de-contraseña-de-enerby).
+   Tras el primer arranque, verifica:
+
+   ```bash
+   nixos-version
+   git -C /etc/nixos ls-files -v modules/_hardware/<host>.nix   # empieza por S
+   swapon --show
+   cat /proc/cmdline | tr ' ' '\n' | grep -E '^resume'
+   tailscale status   # en hosts con Tailscale (ver sección 2)
+   ```
+
+### Actualizar un host existente
+
+`nixos-rebuild switch` solo se ejecuta **desde el sistema ya instalado y
+arrancado**; no sirve para instalar en `/mnt` desde la ISO. Actualiza el host
+con:
+
 ```bash
-# En la máquina destino, con NixOS ISO/minimal:
-nixos-generate-config --show-hardware-config | sudo tee /mnt/etc/nixos/hardware-configuration.nix
-# Copiar el repo (o git clone) en /etc/nixos y fusionar el hardware generado
-# con modules/_hardware/<host>.nix; no sustituyas la plantilla sin revisar
-# boot.initrd.luks.devices, swapDevices y boot.resumeDevice (ver más abajo).
-# Instalarlo como hardware local (valida host contra el flake, avisa si falta
-# boot.resumeDevice y marca skip-worktree):
-./scripts/use-local-hardware.sh <host> hardware-configuration.nix
-# Si el origen contiene UUIDs reales, el script exige confirmación explícita:
-./scripts/use-local-hardware.sh --allow-real-hardware <host> hardware-configuration.nix
-git ls-files -v modules/_hardware/<host>.nix   # debe empezar por S (skip-worktree)
+cd /etc/nixos
+./scripts/ci/check.sh
 sudo nixos-rebuild switch --flake /etc/nixos#<host>
+# Alternativas: boot (aplica en el próximo arranque), test (no permanente),
+# build (solo construye) o switch --rollback.
 ```
+
+- Antes de actualizar hardware local o hacer `git pull`/`git merge` que toque
+  `modules/_hardware/`, sigue [Hardware local y `skip-worktree`](#hardware-local-y-skip-worktree).
+- `nixos-rebuild switch` cambia la generación activa del host actual;
+  `nixos-install` (sección anterior) instala un host nuevo en `/mnt`. No mezcles
+  ambos flujos.
+
+### Hardware local y `skip-worktree`
 
 - `scripts/use-local-hardware.sh` valida que `<host>` exista en `nixosConfigurations` del flake (sin lista hardcodeada), comprueba que el origen parezca una configuración de hardware NixOS (`fileSystems` o `boot`), copia a `modules/_hardware/<host>.nix`, ejecuta `git update-index --skip-worktree` y verifica que `git ls-files -v` muestre la marca `S`.
 - **UUIDs reales**: el script rechaza orígenes con UUIDs reales (distintos del UUID cero) salvo que se pase `--allow-real-hardware`. Ese flag confirma que el hardware es local y **no se commiteará**; no ejecutes `git add -f` sobre `modules/_hardware/<host>.nix`. El CI inspecciona el contenido del índice git de `modules/_hardware/*.nix` (`scripts/ci/check-tracked-hardware.sh`) y falla si hay UUIDs reales stageados, pero no rompe con el hardware local en `skip-worktree`.
@@ -46,9 +182,9 @@ sudo nixos-rebuild switch --flake /etc/nixos#<host>
 
 ### Fusionar LUKS, swap y `boot.resumeDevice` al provisionar
 
-`nixos-generate-config --show-hardware-config` **no genera `boot.resumeDevice`** y no detecta la swap LUKS para reanudar: para los filesystems montados sobre LUKS sí emite `boot.initrd.luks.devices`, pero `swapDevices` sale de `/proc/swaps` y la hibernación queda sin configurar. Copiar el archivo generado sobre la plantilla sin fusionar deja `boot.resumeDevice = ""`, y la aserción de `power-hibernation` falla en evaluación.
+`nixos-generate-config --root /mnt` (o `--show-hardware-config`) **no genera `boot.resumeDevice`** y no detecta la swap LUKS para reanudar: para los filesystems montados sobre LUKS sí emite `boot.initrd.luks.devices`, pero `swapDevices` sale de `/proc/swaps` y la hibernación queda sin configurar. Copiar el archivo generado sobre la plantilla sin fusionar deja `boot.resumeDevice = ""`, y la aserción de `power-hibernation` falla en evaluación.
 
-En los hosts Btrfs con swap en partición LUKS (`enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver`), fusiona explícitamente estos bloques en `modules/_hardware/<host>.nix` (conservando lo generado y sustituyendo los placeholders por los valores reales del host, sin commitearlos):
+En los hosts Btrfs con swap en partición LUKS (`enerbypc`, `enerbydev`, `enerbywork`, `enerbyserver`), fusiona explícitamente estos bloques en la copia de trabajo de `modules/_hardware/<host>.nix` antes de instalar el hardware local (conservando lo generado y sustituyendo los placeholders por los valores reales del host, sin commitearlos):
 
 ```nix
 # Dispositivos LUKS que debe desbloquear el initrd (generados por
@@ -70,8 +206,9 @@ boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 ```
 
 - Ajusta `fileSystems.*.device`, `swapDevices` y `boot.resumeDevice` a los **mappers reales** (`ls -l /dev/mapper/`); el nombre de cada entrada de `boot.initrd.luks.devices` debe coincidir con el mapper que referencian `fileSystems`/`swapDevices`.
-- Comprueba la fusión antes de instalar o cambiar:
+- Comprueba la fusión antes de instalar (`nixos-install`) o cambiar (`nixos-rebuild switch`):
   ```bash
+  cd /mnt/etc/nixos   # o /etc/nixos en un host ya instalado
   nix eval --json .#nixosConfigurations.<host>.config --apply 'c: {
     resume = c.boot.resumeDevice;
     luks = builtins.attrNames c.boot.initrd.luks.devices;
@@ -86,7 +223,7 @@ boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 
 El repositorio **no almacena contraseña ni hash en claro**: `modules/aspects/user-enerby.nix` deja `hashedPassword`/`initialPassword` sin definir y NixOS mantiene `mutableUsers = true`. En un host recién instalado `enerby` puede entrar por SSH con su llave, pero `sudo` (con `security.sudo.wheelNeedsPassword = true`) y el greeter de COSMIC no pueden autenticar hasta que exista una contraseña para el usuario.
 
-Antes del primer arranque, desde la ISO/instalador con el sistema montado en `/mnt`:
+Después de `nixos-install` y antes del primer arranque, desde la ISO/instalador con el sistema instalado en `/mnt`:
 
 ```bash
 sudo nixos-enter --root /mnt -c 'passwd enerby'
@@ -94,7 +231,7 @@ sudo nixos-enter --root /mnt -c 'passwd enerby'
 
 Si el host ya está instalado y accedes a una consola/TTY como root, ejecuta `passwd enerby`.
 
-Verifica que `/etc/shadow` del sistema instalado tiene un hash para `enerby` (por ejemplo `sudo nixos-enter --root /mnt -c 'grep "^enerby:" /etc/shadow'` durante la instalación, o `sudo grep "^enerby:" /etc/shadow` en el sistema arrancado) y que `sudo`/COSMIC pueden autenticar con esa contraseña.
+Verifica que `/etc/shadow` del sistema instalado tiene un hash para `enerby` (por ejemplo `sudo nixos-enter --root /mnt -c 'grep "^enerby:" /etc/shadow'` tras `nixos-install` y antes de reiniciar, o `sudo grep "^enerby:" /etc/shadow` en el sistema arrancado) y que `sudo`/COSMIC pueden autenticar con esa contraseña.
 
 - Se mantiene `security.sudo.wheelNeedsPassword = true`: no desactives la contraseña de `sudo`; SSH sigue permitiendo sólo autenticación por llave.
 - Opción futura recomendada para provisión 100 % desatendida: gestionar la contraseña con `sops-nix` (`hashedPasswordFile` o `initialHashedPassword`) en lugar de incrustarla en el usuario global; nunca commitear un hash o contraseña en claro.
