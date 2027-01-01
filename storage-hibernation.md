@@ -10,7 +10,7 @@
 | `enerbyserver` | Btrfs (subvolúmenes) | Partición LUKS (o swapfile Btrfs) | Configurada pero opcional | `filesystem-btrfs`, `power-hibernation` |
 | `enerbyservice` | ext4 (plantilla VPS) | — | No por defecto (VPS edge) | — |
 
-- Las plantillas públicas de `modules/_hardware/*.nix` usan dispositivos placeholder (`/dev/mapper/luks-root`, `/dev/mapper/luks-swap`) y no contienen UUIDs reales. Al provisionar, se reemplazan por la salida de `nixos-generate-config --show-hardware-config`, pero **hay que fusionar, no copiar sin revisar**: el generador emite `boot.initrd.luks.devices` para los filesystems sobre LUKS, mientras que **no genera `boot.resumeDevice`** ni detecta la swap LUKS para reanudar. Conserva/añade `boot.initrd.luks.devices`, fusiona `swapDevices` y fija `boot.resumeDevice` y los mappers reales explícitamente; el procedimiento y el bloque de ejemplo están en el [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar).
+- Las plantillas públicas de `modules/_hardware/*.nix` usan dispositivos placeholder (`/dev/mapper/luks-root`, `/dev/mapper/luks-swap`) y no contienen UUIDs reales. Al provisionar, se reemplazan por la salida de `nixos-generate-config --root /mnt` (o `--show-hardware-config`), pero **hay que fusionar, no copiar sin revisar**: el generador emite `boot.initrd.luks.devices` para los filesystems sobre LUKS, mientras que **no genera `boot.resumeDevice`** ni detecta la swap LUKS para reanudar. Conserva/añade `boot.initrd.luks.devices`, fusiona `swapDevices` y fija `boot.resumeDevice` y los mappers reales explícitamente; el procedimiento y el bloque de ejemplo están en el [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar). La instalación de un host nuevo se hace con `nixos-install --flake /mnt/etc/nixos#<host>` tras fusionar e instalar el hardware local con `scripts/use-local-hardware.sh`; `nixos-rebuild switch` solo actualiza un host ya instalado.
 - Mientras una plantilla conserve los placeholders `/dev/mapper/luks-root`/`/dev/mapper/luks-swap` o `boot.initrd.luks.devices` vacío apuntando a un mapper LUKS, `power-hibernation` emite `warnings` de evaluación no bloqueantes recordando sustituirlos y fusionar el initrd; desaparecen con los mappers y dispositivos reales.
 - Los datos concretos de hardware de cada máquina (UUIDs de mapper, tamaños de swap/RAM, rutas de keyfile) se mantienen fuera de la documentación pública: el checkout local de `enerbydev` usa `modules/_hardware/enerbydev.nix` con `git update-index --skip-worktree`, y los detalles reales viven en `docs/internal`. En público, `boot.resumeDevice` se documenta con el placeholder `/dev/mapper/luks-<uuid-swap>`.
 - `enerbyservice` es un VPS edge público: la plantilla usa ext4 sin swap/hibernación porque los proveedores no suelen soportar S4 y un servicio expuesto no debe hibernar. Si el proveedor lo permite, se puede adaptar su `_hardware/enerbyservice.nix` e importar los aspectos.
@@ -49,7 +49,7 @@ boot.resumeDevice = "/dev/mapper/luks-<uuid-swap>";
 - El dispositivo debe ser el mapper LUKS que usa el sistema (coincide con `/etc/fstab` y con `swapon -s`; `swapon --show` muestra el dispositivo de bloque subyacente, del que el mapper es symlink). En initrd, NixOS desbloquea el LUKS con el keyfile configurado (`boot.initrd.luks.devices.<nombre>.keyFile`) antes de reanudar, por lo que debes definir también las entradas reales de `boot.initrd.luks.devices` (`device = "/dev/disk/by-uuid/<uuid-swap>"`, `keyFile = ...`) al provisionar; `nixos-generate-config` no las detecta para la swap LUKS ni genera `boot.resumeDevice` (ver [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar)).
 - La swap cifrada con LUKS protege la imagen de hibernación en disco.
 - Tamaño recomendado: al menos la RAM instalada (la imagen se comprime, pero conviene margen).
-- Verificar tras el `switch`:
+- Verificar tras reiniciar en el host instalado (si se usó `nixos-install`) o tras el `switch` de un host existente:
 
 ```bash
 swapon --show
@@ -78,6 +78,8 @@ Calcular `<n>` en el host, con el swapfile ya montado/creado:
 ```bash
 sudo btrfs inspect-internal map-swapfile -r /swap/swapfile
 ```
+
+En una instalación nueva desde la ISO el swapfile aún no existe antes de `nixos-install`: créalo en el sistema montado en `/mnt` (`sudo mkdir -p /mnt/swap && sudo btrfs filesystem mkswapfile --size 16G /mnt/swap/swapfile`), calcula el offset con `sudo btrfs inspect-internal map-swapfile -r /mnt/swap/swapfile` e incluye `resume_offset` en `boot.kernelParams` antes de instalar; NixOS reutiliza el archivo tras el primer arranque. En un host ya instalado donde falte el swapfile, deja que NixOS lo cree con el `size` indicado, calcula el offset con el sistema arrancado y añade `resume_offset` en el siguiente `switch`.
 
 Ese valor ya está en las unidades que espera `/sys/power/resume_offset` (depende del tamaño de página del sistema), por lo que se usa tal cual en `resume_offset=`. El `boot.resumeDevice` es el dispositivo Btrfs que contiene el archivo, no el archivo. Si el sistema Btrfs está dentro de LUKS, la imagen queda cifrada; si no, queda en claro en disco.
 

@@ -34,7 +34,7 @@ Construir sin activar:
 sudo nixos-rebuild build --flake .#enerbydev
 ```
 
-> **Hardware**: `modules/_hardware/*.nix` contiene plantillas públicas sin UUIDs reales. En cada máquina se fusiona con la salida de `nixos-generate-config --show-hardware-config`, conservando `boot.initrd.luks.devices`, `swapDevices` y `boot.resumeDevice` (ver el [runbook de provisión](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar)). El repositorio público no debe contener claves privadas ni secretos; los secretos van cifrados con `sops` en `secrets/<host>/`.
+> **Hardware**: `modules/_hardware/*.nix` contiene plantillas públicas sin UUIDs reales. En cada máquina se fusiona con la salida de `nixos-generate-config --root /mnt` (o `--show-hardware-config`), conservando `boot.initrd.luks.devices`, `swapDevices` y `boot.resumeDevice`. Para instalar un host nuevo desde ISO/minimal se usa `nixos-install --flake /mnt/etc/nixos#<host>` tras montar, clonar y fusionar el hardware con `scripts/use-local-hardware.sh`; `nixos-rebuild switch` queda reservado a hosts ya instalados (ver el [runbook de provisión](operations.md#1-provisionar-un-host-nuevo-y-hardware-local) y la [fusión LUKS/swap](operations.md#fusionar-luks-swap-y-bootresumedevice-al-provisionar)). El repositorio público no debe contener claves privadas ni secretos; los secretos van cifrados con `sops` en `secrets/<host>/`.
 
 ## Submódulos de documentación
 
