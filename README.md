@@ -56,3 +56,5 @@ El CI público no inicializa submódulos y funciona sin `docs/internal`.
 - Almacenamiento previsto: Btrfs + swap + hibernación en los puestos y servidor interno; VPS edge con ext4 sin hibernación por defecto (ver [storage-hibernation.md](storage-hibernation.md)).
 - Un usuario interactivo: `enerby`.
 - CI local reproducible en `scripts/ci/check.sh` (mismos pasos que `ci.yml`) y CI remoto verificado en GitHub Actions el 2026-12-31 UTC (ver [Validación y evidencias](validation.md#github-actions-remoto-2026-12-31-utc)); workflows en `.github/workflows/` (`ci.yml`, `pr-policy.yml`, `host-build.yml`, `release-please.yml`, `sync-main-to-dev.yml` y `update-flake-lock.yml`).
+
+<!-- prueba temporal Docs CI y ruleset issue #39: PR se cierra sin mergear -->
