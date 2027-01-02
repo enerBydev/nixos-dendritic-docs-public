@@ -10,7 +10,7 @@ users.${userName}.imports = with home; [ user-base zsh cli-core ai-agents ];
 
 | Herramienta | Implementación HM / paquete | Versión nixpkgs 26.11 | Integración zsh | Licencia |
 |---|---|---|---|---|
-| zsh | `programs.zsh.enable` (NixOS + HM), autosuggestions, syntax-highlighting, historial 100k | — | shell principal | MIT |
+| zsh | `programs.zsh.enable` (NixOS con `enableGlobalCompInit = false` + HM con `enableCompletion = true`), autosuggestions, syntax-highlighting, historial 100k | — | shell principal | MIT |
 | starship | `programs.starship.enable` | 1.28.1 | `enableZshIntegration` | ISC |
 | zoxide | `programs.zoxide.enable` | 0.10.0 | `enableZshIntegration` | MIT |
 | fzf | `programs.fzf.enable` + `historyWidget.command = ""` para no chocar con Atuin en Ctrl-R | 0.75.0 | `enableZshIntegration` | MIT |
@@ -24,6 +24,8 @@ users.${userName}.imports = with home; [ user-base zsh cli-core ai-agents ];
 | git | `programs.git.enable` + `settings` (`user.name = "Rene Mendoza"`, `user.email = "admin@enerby.dev"`, `init.defaultBranch = "main"`) | 2.56.1 | — | GPL-2.0 |
 
 > `claude-code` es unfree; por eso `nixpkgs.config.allowUnfree = true` está en `base.nix` (afecta a todos los hosts). Las herramientas CLI/IA no son GUI y sí se instalan en `enerbyserver` y `enerbyservice`. `programs.claude-code.enable` permite que la integración de worktrunk en `enerbydev` declare hooks y skills en `~/.claude/settings.json`.
+
+**Compinit único en zsh:** NixOS mantiene `programs.zsh.enable = true` pero fija `programs.zsh.enableGlobalCompInit = false`, de modo que `/etc/zshrc` no ejecuta `compinit`; Home Manager usa `programs.zsh.enableCompletion = true` y su `.zshrc` ejecuta `autoload -U compinit && compinit` una sola vez, conservando el `fpath` de perfiles Nix (`fpath+=...`) y la integración `programs.carapace.enableZshIntegration = true`. `scripts/ci/check-zsh-compinit.sh` (sección 27 de `scripts/ci/check.sh`) valida en los 5 hosts las opciones, los textos generados (`0` invocaciones en `/etc/zshrc`, exactamente `1` en `.zshrc` HM, referencias a `fpath`/carapace) y `zsh -n`; no mide tiempos de arranque.
 
 ## Git, GitHub y worktrunk (específicos de `enerbydev`)
 

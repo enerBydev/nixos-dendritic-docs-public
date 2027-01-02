@@ -55,7 +55,7 @@ Los aspectos (NixOS y Home Manager) viven en `flake.modules.nixos.<aspecto>` y `
 | `modules/aspects/network-manager.nix` | NetworkManager + grupo `networkmanager` |
 | `modules/aspects/tailscale.nix` | Tailscale + `trustedInterfaces = [ "tailscale0" ]` |
 | `modules/aspects/openssh.nix` | SSH sólo por llave, root no, `AllowUsers = enerby`, `openFirewall = false` |
-| `modules/aspects/user-enerby.nix` | Usuario enerby (UID 1000), zsh, Home Manager y aspectos HM comunes |
+| `modules/aspects/user-enerby.nix` | Usuario enerby (UID 1000), zsh con `enableGlobalCompInit = false` (compinit único vía Home Manager), Home Manager y aspectos HM comunes |
 | `modules/aspects/home/*.nix` | Aspectos Home Manager: `user-base`, `zsh`, `cli-core`, `ai-agents`, `gui-apps`, etc. |
 | `modules/aspects/gaming-*.nix`, `multimedia-*.nix` | Ocio/gaming/multimedia para `enerbypc`; `gaming-geforcenow.nix` usa `nix-flatpak` (app oficial `com.nvidia.geforcenow`) |
 | `modules/aspects/filesystem-btrfs.nix` | Btrfs: `services.btrfs.autoScrub` mensual (instala `btrfs-progs`) |
