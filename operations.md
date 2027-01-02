@@ -478,9 +478,11 @@ gh auth status
 wt --help
 wt list
 wt switch --create feature/mi-cambio
-wt config shell status
+wt config show
+wt config shell init zsh
 ```
 
+- `wt config show` muestra el estado de la configuración y de la integración de shell (`SHELL INTEGRATION`); `wt config shell init zsh` genera el código de integración para `eval "$(wt config shell init zsh)"`. En NixOS/Home Manager la integración ya se gestiona con `programs.worktrunk.enableZshIntegration = true`: no ejecutar `wt config shell install` ni editar manualmente `~/.zshrc` si Home Manager la gestiona.
 - Para OpenCode, el plugin opcional se instala con `wt config plugins opencode install` (no está gestionado por Home Manager). `gh` y `wt` solo se instalan en `enerbydev`; en los demás hosts no aplican al perfil.
 
 ## 10. Almacenamiento Btrfs, swap e hibernación

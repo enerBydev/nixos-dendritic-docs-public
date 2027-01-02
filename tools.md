@@ -35,7 +35,7 @@ users.${userName}.imports = with home; [ user-base zsh cli-core ai-agents ];
 | worktrunk (`wt`) | `programs.worktrunk.enable = true`, `enableZshIntegration = true` | 0.83.0 | `~/.config/worktrunk/config.toml` con `skip-shell-integration-prompt = true`; integración Claude Code (`claudeCodeIntegration.enable = true`): hooks `WorktreeCreate`/`WorktreeRemove`, seguimiento de actividad 🤖/💬, statusline y skill `/wt-switch-create`; `configurationSkill` desactivada porque HM gestiona `config.toml` |
 
 - `git` se configura de forma reproducible en `user-base.nix` para los cinco hosts (`~/.config/git/config`); el repositorio `/etc/nixos` conserva además su configuración local en `.git/config` (`user.name`, `user.email`, `commit.gpgsign=false` y remotos/submódulos locales), que tiene prioridad para ese repo.
-- `wt` requiere `git` y funciona con worktrees; para GitHub usa `gh` (autenticado aparte). El plugin de OpenCode de worktrunk es opcional y se instala con `wt config plugins opencode install` (no lo gestiona Home Manager en esta versión).
+- `wt` requiere `git` y funciona con worktrees; para GitHub usa `gh` (autenticado aparte). `wt config show` muestra la configuración y el estado (incluida la sección `SHELL INTEGRATION`); el plugin de OpenCode de worktrunk es opcional y se instala con `wt config plugins opencode install` (no lo gestiona Home Manager en esta versión).
 - No se instala `worktrunk` en `enerbypc`, `enerbywork`, `enerbyserver` ni `enerbyservice`: el perfil de desarrollo con `git`/`gh`/`github` es `enerbydev`.
 
 ## GeForceNOW en `enerbypc`
