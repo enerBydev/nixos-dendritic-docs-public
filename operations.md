@@ -294,10 +294,15 @@ Si el host arranca sin la clave, los servicios que usan secretos fallarán hasta
 ### Forgejo
 
 - Interfaz: `http://enerbyserver:3000/` o `http://<tailscale-ip>:3000/` **sólo por Tailscale** (MagicDNS/IP tailnet) o loopback; no se abre en LAN. El HTTP viaja cifrado dentro del túnel WireGuard de Tailscale, nunca en claro por la LAN; `ROOT_URL = "http://enerbyserver:3000/"` se usa a través de Tailscale.
-- Registro deshabilitado; crear el admin tras el primer arranque:
+- Registro deshabilitado. `forgejo` está en `/run/current-system/sw/bin/forgejo` porque `modules/aspects/server-ci.nix` añade `config.services.forgejo.package` a `environment.systemPackages`. Crear el admin **después del primer arranque/servicio** (cuando `forgejo-secrets` y el `preStart` ya generaron `/var/lib/forgejo/custom/conf/app.ini` e inicializaron la base SQLite) y ejecutando la CLI como el usuario `forgejo` (la configuración fija `RUN_USER = forgejo` y `app.ini`/la DB pertenecen a `forgejo:forgejo`), con `--config` y `--work-path` explícitos a las rutas del servicio:
   ```bash
-  sudo -u forgejo forgejo admin user create --admin --username enerby --email admin@enerby.dev --random-password-file /tmp/forgejo-admin-pass
-  sudo cat /tmp/forgejo-admin-pass   # guardar en KeePassXC y borrar el archivo
+  sudo sh -c 'set -C; umask 077; sudo -u forgejo forgejo --config /var/lib/forgejo/custom/conf/app.ini --work-path /var/lib/forgejo admin user create --admin --username enerby --email admin@enerby.dev --random-password > /root/forgejo-admin-pass'
+  sudo cat /root/forgejo-admin-pass   # copiar la contraseña a KeePassXC
+  sudo shred -u /root/forgejo-admin-pass
+  ```
+- El `sudo sh -c 'set -C; umask 077; … > /root/forgejo-admin-pass'` hace que el archivo lo cree root con permisos `0600` fuera de `/tmp` compartido; `set -C` (noclobber) evita truncar una copia existente (si el archivo ya existe, léelo/guárdalo y bórralo antes de reintentar; si la creación falla, borra el archivo vacío antes de repetir). Comprueba que el comando termina con `exit 0` antes de leerlo y bórralo con `shred -u` en cuanto lo guardes. `--random-password` imprime por stdout la contraseña generada junto con la confirmación (`New user ... has been successfully created!`); Forgejo 15 no tiene un flag para escribirla directamente a un archivo. Verifica el alta con:
+  ```bash
+  sudo -u forgejo forgejo --config /var/lib/forgejo/custom/conf/app.ini --work-path /var/lib/forgejo admin user list
   ```
 - Runner: registrar el runner en Forgejo (Site Administration → Actions → Runners → Create new runner) y copiar `uuid` y `token`:
   - `uuid` → `modules/aspects/server-ci.nix` (`server.connections.default.uuid`; el placeholder actual es `00000000-...`).
